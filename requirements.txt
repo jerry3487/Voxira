@@ -15,10 +15,13 @@ python-multipart==0.0.34
 httpx==0.28.1
 
 # --- Audio + text processing ---
-numpy==2.5.5
+numpy>=1.26.4,<3.0.0
+scipy>=1.13.0
 soundfile==0.14.0
+pydub>=0.25.1
 pypdf==7.1.0
 langdetect==1.0.9
+edge-tts>=7.0.0
 
 # --- Authentication (Clerk session-JWT verification: RS256 via JWKS) ---
 PyJWT==2.15.1

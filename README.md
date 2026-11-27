@@ -28,7 +28,7 @@ speech models, with an optional LLM step to polish the text before it is spoken.
 | Primary TTS engine | **Kokoro-82M** (`kokoro-onnx` int8 ONNX) | Apache-2.0 | CPU inference (~115 MB weights, ~350 MB RAM) |
 | Secondary TTS engine | **Piper TTS** (`piper-tts` ONNX) | MIT | Ultra-lightweight CPU (~63 MB per voice; good for low-RAM laptops) |
 | Optional text enhancement | **Ollama** (local) or **Groq Cloud** (remote) | MIT (Ollama) | Ollama optional; core TTS works standalone when it is offline |
-| Backend API | **Python 3.11 + FastAPI + Uvicorn** | MIT / BSD | Single-worker background synthesis queue smooths CPU/RAM spikes |
+| Backend API | **Python 3.12 / 3.11 + FastAPI + Uvicorn** | MIT / BSD | Single-worker background synthesis queue smooths CPU/RAM spikes |
 | Audio processing | **NumPy + SoundFile + FFmpeg** | BSD / LGPL | WAV output + MP3 encoding |
 | Storage (dev) | **SQLite + Local Filesystem** | Public Domain | Metadata in `data/tts_studio.db`; audio in `data/audio_outputs/` |
 | Frontend | **React 19 + Vite + Tailwind CSS v4 + Lucide** | MIT | Responsive light/dark studio UI |

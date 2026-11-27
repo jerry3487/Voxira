@@ -72,7 +72,7 @@ services:
     autoDeploy: true
     envVars:
       - key: PYTHON_VERSION
-        value: "3.11.9"
+        value: "3.12.7"
       - key: CORS_ORIGINS
         sync: false
       # local | groq | google

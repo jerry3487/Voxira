@@ -9,11 +9,12 @@
 # Build:  docker build -t voxira-tts .
 # Run:    docker run -p 8000:8000 -v voxira_data:/app/data voxira-tts
 # =============================================================================
-FROM python:3.11-slim
+FROM python:3.12-slim
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1 \
+    DEBIAN_FRONTEND=noninteractive \
     PORT=8000
 
 # System packages required by the TTS engines and audio pipeline:
