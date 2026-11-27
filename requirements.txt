@@ -1,0 +1,35 @@
+# =============================================================================
+# VOXIRA — Python backend dependencies (FastAPI TTS service)
+# Install with:  pip install -r requirements.txt   (Python 3.11+)
+# These power `uvicorn backend.main:app` (the local Kokoro-82M / Piper backend).
+# =============================================================================
+
+# --- Web framework / server ---
+fastapi==0.163.2
+uvicorn[standard]==0.54.0
+pydantic==2.14.3
+python-dotenv==1.2.4
+python-multipart==0.0.34
+
+# --- HTTP client (Ollama / Groq / cloud TTS calls) ---
+httpx==0.28.1
+
+# --- Audio + text processing ---
+numpy==2.5.5
+soundfile==0.14.0
+pypdf==7.1.0
+langdetect==1.0.9
+
+# --- Authentication (Clerk session-JWT verification: RS256 via JWKS) ---
+PyJWT==2.15.1
+cryptography==50.0.2
+
+# --- Local TTS engines (CPU / ONNX, run in-process) ---
+kokoro-onnx==0.6.1
+piper-tts==1.8.0
+
+# --- Optional: Postgres support (set DATABASE_URL to enable) ---
+# psycopg[binary]==3.2.3
+
+# --- Optional: S3-compatible audio storage (set AUDIO_STORAGE_PROVIDER=s3) ---
+# boto3==1.35.0

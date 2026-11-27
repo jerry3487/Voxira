@@ -1,0 +1,565 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ============================================================
+   VOXIRA — NEXT-GENERATION AI AUDIO OPERATING SYSTEM
+   Signature Palette: Laser Mint, Electric Amber, Acid Lime, Deep Carbon
+   ============================================================ */
+
+@layer base {
+  :root {
+    /* Typography */
+    --font-display: 'Space Grotesk', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-sans: 'Inter', 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-mono: 'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, monospace;
+
+    /* ---- LIGHT THEME — Premium AI Studio Mode ---- */
+    --color-bg: #F2F7F3;            /* Mist White */
+    --color-surface: #FFFFFF;
+    --color-surface-2: #E8F2EC;      /* Soft Sage surface */
+    --color-surface-3: #DCECE5;      /* Soft Sage accent */
+    --color-border: #C8DCD3;
+    --color-border-subtle: #DCEBE3;
+
+    --color-text-primary: #172D2B;    /* Forest Ink */
+    --color-text-secondary: #355653;
+    --color-text-muted: #6B8B87;
+
+    /* Signature Highlights */
+    --color-laser-mint: #087F78;     /* Deep Teal in light mode */
+    --color-electric-amber: #E87836; /* Warm Copper */
+    --color-acid-lime: #B5D957;      /* Lime Accent */
+    --color-danger: #D9383A;
+
+    --color-accent: #087F78;
+    --color-accent-2: #E87836;
+    --color-accent-3: #B5D957;
+
+    --color-accent-glow: rgba(8, 127, 120, 0.16);
+    --color-amber-glow: rgba(232, 120, 54, 0.16);
+    --color-lime-glow: rgba(181, 217, 87, 0.20);
+
+    /* Glass Effect */
+    --glass-bg: rgba(255, 255, 255, 0.82);
+    --glass-border: rgba(8, 127, 120, 0.18);
+    --glass-blur: blur(20px);
+
+    /* Sidebar & Command Header */
+    --sidebar-bg: #FFFFFF;
+    --sidebar-border: #DCECE5;
+
+    /* Shadows */
+    --shadow-card: 0 2px 10px rgba(23, 45, 43, 0.05), 0 1px 3px rgba(8, 127, 120, 0.04);
+    --shadow-elevated: 0 12px 32px rgba(23, 45, 43, 0.08), 0 2px 8px rgba(8, 127, 120, 0.08);
+    --shadow-glow: 0 0 24px rgba(8, 127, 120, 0.22);
+  }
+
+  .dark {
+    /* ---- DARK THEME — Deep Carbon & Laser Mint Command Deck ---- */
+    --color-bg: #071719;            /* Deep Carbon */
+    --color-surface: #0B2224;        /* Deep Petrol */
+    --color-surface-2: #103638;      /* Petrol Teal */
+    --color-surface-3: #16484B;      /* Elevated Teal Surface */
+    --color-border: #1C5458;
+    --color-border-subtle: #143F42;
+
+    --color-text-primary: #E8F4EE;    /* Ice White */
+    --color-text-secondary: #9EC4C0;
+    --color-text-muted: #568582;
+
+    /* Three Signature VOXIRA Colors */
+    --color-laser-mint: #00E5C3;     /* AI Activity & Controls */
+    --color-electric-amber: #FF8A3D; /* Singing & Creative Highlights */
+    --color-acid-lime: #C5F36A;      /* System Status & Processing */
+    --color-danger: #FF5A5F;
+
+    --color-accent: #00E5C3;
+    --color-accent-2: #FF8A3D;
+    --color-accent-3: #C5F36A;
+
+    --color-accent-glow: rgba(0, 229, 195, 0.22);
+    --color-amber-glow: rgba(255, 138, 61, 0.22);
+    --color-lime-glow: rgba(197, 243, 106, 0.22);
+
+    /* Glass Effect */
+    --glass-bg: rgba(11, 34, 36, 0.78);
+    --glass-border: rgba(0, 229, 195, 0.22);
+    --glass-blur: blur(24px);
+
+    /* Sidebar & Command Header */
+    --sidebar-bg: #071719;
+    --sidebar-border: #143F42;
+
+    /* Shadows */
+    --shadow-card: 0 4px 20px rgba(0, 0, 0, 0.45), 0 0 1px rgba(0, 229, 195, 0.15);
+    --shadow-elevated: 0 16px 48px rgba(0, 0, 0, 0.65), 0 0 16px rgba(0, 229, 195, 0.20);
+    --shadow-glow: 0 0 35px rgba(0, 229, 195, 0.35), 0 0 70px rgba(0, 229, 195, 0.12);
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    background-color: var(--color-bg);
+    color: var(--color-text-primary);
+    transition: background-color 0.3s cubic-bezier(0.16, 1, 0.3, 1), color 0.2s ease;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    min-height: 100vh;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  .font-mono, .tabular-nums {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-laser-mint);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+}
+
+/* ============================================================
+   COMMAND DECK & WORKSPACE CARDS
+   ============================================================ */
+
+.vx-card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 18px;
+  box-shadow: var(--shadow-card);
+  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  position: relative;
+}
+
+.vx-card:hover {
+  border-color: var(--color-laser-mint);
+  box-shadow: var(--shadow-elevated);
+}
+
+.vx-card-2 {
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 14px;
+}
+
+.vx-glass {
+  background: var(--glass-bg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-border);
+  border-radius: 18px;
+}
+
+/* Glowing accent frames */
+.vx-glow-mint {
+  border: 1px solid var(--color-laser-mint);
+  box-shadow: 0 0 0 1px var(--color-laser-mint), 0 0 24px var(--color-accent-glow);
+}
+
+.vx-glow-amber {
+  border: 1px solid var(--color-electric-amber);
+  box-shadow: 0 0 0 1px var(--color-electric-amber), 0 0 24px var(--color-amber-glow);
+}
+
+.vx-glow-lime {
+  border: 1px solid var(--color-acid-lime);
+  box-shadow: 0 0 0 1px var(--color-acid-lime), 0 0 24px var(--color-lime-glow);
+}
+
+/* ============================================================
+   FUTURISTIC BUTTONS
+   ============================================================ */
+
+.vx-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.55rem 1.35rem;
+  border-radius: 12px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  font-family: var(--font-sans);
+  color: #071719;
+  background: linear-gradient(135deg, var(--color-laser-mint) 0%, #00BFA2 100%);
+  border: none;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  box-shadow: 0 2px 14px var(--color-accent-glow);
+  letter-spacing: 0.01em;
+}
+
+.vx-btn-primary:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 24px var(--color-accent-glow);
+  filter: brightness(1.08);
+}
+
+.vx-btn-primary:active {
+  transform: translateY(0);
+}
+
+.vx-btn-amber {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.55rem 1.35rem;
+  border-radius: 12px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  font-family: var(--font-sans);
+  color: #071719;
+  background: linear-gradient(135deg, var(--color-electric-amber) 0%, #E66F20 100%);
+  border: none;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  box-shadow: 0 2px 14px var(--color-amber-glow);
+}
+
+.vx-btn-amber:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 24px var(--color-amber-glow);
+  filter: brightness(1.08);
+}
+
+.vx-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 1.15rem;
+  border-radius: 12px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  font-family: var(--font-sans);
+  color: var(--color-text-primary);
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.2s ease;
+}
+
+.vx-btn-secondary:hover {
+  background: var(--color-surface-3);
+  border-color: var(--color-laser-mint);
+  color: var(--color-laser-mint);
+}
+
+.vx-btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.375rem 0.75rem;
+  border-radius: 10px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--color-text-secondary);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+}
+
+.vx-btn-ghost:hover {
+  background: var(--color-surface-2);
+  color: var(--color-text-primary);
+}
+
+.vx-btn-danger {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 1rem;
+  border-radius: 12px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--color-danger);
+  background: rgba(255, 90, 95, 0.08);
+  border: 1px solid rgba(255, 90, 95, 0.3);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.vx-btn-danger:hover {
+  background: rgba(255, 90, 95, 0.15);
+}
+
+/* ============================================================
+   FUTURISTIC FORM CONTROLS
+   ============================================================ */
+
+.vx-input {
+  width: 100%;
+  padding: 0.55rem 0.95rem;
+  border-radius: 12px;
+  font-size: 0.875rem;
+  font-family: var(--font-sans);
+  color: var(--color-text-primary);
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border);
+  outline: none;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.vx-input:focus {
+  border-color: var(--color-laser-mint);
+  box-shadow: 0 0 0 3px var(--color-accent-glow);
+}
+
+.vx-input::placeholder {
+  color: var(--color-text-muted);
+}
+
+.vx-select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding: 0.55rem 2.2rem 0.55rem 0.95rem;
+  border-radius: 12px;
+  font-size: 0.875rem;
+  font-family: var(--font-sans);
+  color: var(--color-text-primary);
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border);
+  outline: none;
+  cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2300E5C3' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.75rem center;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.vx-select:focus {
+  border-color: var(--color-laser-mint);
+  box-shadow: 0 0 0 3px var(--color-accent-glow);
+}
+
+.vx-textarea {
+  width: 100%;
+  padding: 0.85rem 1.1rem;
+  border-radius: 14px;
+  font-size: 0.9375rem;
+  font-family: var(--font-sans);
+  color: var(--color-text-primary);
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border);
+  outline: none;
+  resize: vertical;
+  line-height: 1.6;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.vx-textarea:focus {
+  border-color: var(--color-laser-mint);
+  box-shadow: 0 0 0 3px var(--color-accent-glow);
+}
+
+/* ============================================================
+   STATUS BADGES & GAUGES
+   ============================================================ */
+
+.vx-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.vx-badge-mint {
+  background: var(--color-accent-glow);
+  color: var(--color-laser-mint);
+  border: 1px solid rgba(0, 229, 195, 0.35);
+}
+
+.vx-badge-amber {
+  background: var(--color-amber-glow);
+  color: var(--color-electric-amber);
+  border: 1px solid rgba(255, 138, 61, 0.35);
+}
+
+.vx-badge-lime {
+  background: var(--color-lime-glow);
+  color: var(--color-acid-lime);
+  border: 1px solid rgba(197, 243, 106, 0.35);
+}
+
+.vx-badge-muted {
+  background: var(--color-surface-2);
+  color: var(--color-text-muted);
+  border: 1px solid var(--color-border);
+}
+
+/* Status dots */
+.vx-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.vx-dot-mint  { background: var(--color-laser-mint); box-shadow: 0 0 8px var(--color-laser-mint); }
+.vx-dot-amber { background: var(--color-electric-amber); box-shadow: 0 0 8px var(--color-electric-amber); }
+.vx-dot-lime  { background: var(--color-acid-lime); box-shadow: 0 0 8px var(--color-acid-lime); }
+.vx-dot-danger { background: var(--color-danger); box-shadow: 0 0 8px var(--color-danger); }
+.vx-dot-muted { background: var(--color-text-muted); }
+
+/* Dividers */
+.vx-divider {
+  height: 1px;
+  background: var(--color-border);
+  margin: 1.25rem 0;
+}
+
+/* Section labels */
+.vx-section-label {
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+
+/* Gradient text */
+.vx-gradient-text {
+  background: linear-gradient(135deg, var(--color-laser-mint) 0%, var(--color-acid-lime) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.vx-gradient-amber {
+  background: linear-gradient(135deg, var(--color-electric-amber) 0%, #FFB070 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+/* ============================================================
+   ANIMATED AUDIO CORE & HOLOGRAPHIC WAVEFORMS
+   ============================================================ */
+
+@keyframes vx-pulse-ring {
+  0%   { transform: scale(1);    opacity: 0.65; }
+  50%  { transform: scale(1.08); opacity: 0.25; }
+  100% { transform: scale(1);    opacity: 0.65; }
+}
+
+@keyframes vx-spin-slow {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+
+@keyframes vx-spin-reverse {
+  from { transform: rotate(360deg); }
+  to   { transform: rotate(0deg); }
+}
+
+@keyframes vx-ai-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50%       { opacity: 0.45; transform: scale(0.96); }
+}
+
+@keyframes vx-shimmer {
+  0%   { background-position: -200% center; }
+  100% { background-position: 200% center; }
+}
+
+@keyframes vx-waveform-wave {
+  0%, 100% { height: 18%; }
+  50%       { height: 95%; }
+}
+
+.vx-pulse-ring-1 {
+  animation: vx-pulse-ring 2.6s ease-in-out infinite;
+}
+
+.vx-spin-slow {
+  animation: vx-spin-slow 22s linear infinite;
+}
+
+.vx-spin-reverse {
+  animation: vx-spin-reverse 16s linear infinite;
+}
+
+.vx-ai-pulse {
+  animation: vx-ai-pulse 1.8s ease-in-out infinite;
+}
+
+.vx-skeleton {
+  background: linear-gradient(
+    90deg,
+    var(--color-surface-2) 25%,
+    var(--color-surface-3) 50%,
+    var(--color-surface-2) 75%
+  );
+  background-size: 200% 100%;
+  animation: vx-shimmer 1.8s ease-in-out infinite;
+  border-radius: 12px;
+}
+
+/* ============================================================
+   RANGE SLIDER (AUDIO SCRUBBING)
+   ============================================================ */
+
+input[type="range"].studio-range {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+input[type="range"].studio-range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 9999px;
+  background: var(--color-border);
+}
+
+input[type="range"].studio-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: var(--color-laser-mint);
+  border: 2px solid var(--color-surface);
+  box-shadow: 0 0 10px var(--color-accent-glow);
+  margin-top: -5px;
+  transition: transform 120ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 120ms ease;
+}
+
+input[type="range"].studio-range:hover::-webkit-slider-thumb {
+  transform: scale(1.25);
+  box-shadow: 0 0 16px var(--color-laser-mint);
+}
+
+/* Scrollbars */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: var(--color-border);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--color-text-muted);
+}

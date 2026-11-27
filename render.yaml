@@ -1,0 +1,113 @@
+# =============================================================================
+# Render Blueprint — VOXIRA
+# https://render.com/docs/blueprint-spec
+#
+# Two services:
+#   1. voxira-web        — the Node web app (Express + Vite; serves the built
+#                          frontend and proxies /api/* to the TTS backend).
+#   2. voxira-tts-backend — the Python FastAPI TTS service (Kokoro-82M / Piper).
+#
+# RAM WARNING: loading Kokoro-82M OR Piper into memory needs a few hundred MB+.
+# Render's `free` plan (512 MB RAM, shared CPU, spins down after inactivity) may
+# OOM or time out on long syntheses. Use at least the `starter` plan (or
+# dedicated CPU) for reliable TTS, and expect cold starts on free.
+#
+# Secrets (GROQ_API_KEY, AUTH_SECRET, DATABASE_URL, ...) use `sync: false`, which
+# means "prompt for the value in the Render dashboard; never store it in git".
+# =============================================================================
+
+services:
+  # ---------------------------------------------------------------------------
+  # 1) Web app — build the Vite frontend and run the Node server (Express).
+  # ---------------------------------------------------------------------------
+  - type: web
+    name: voxira-web
+    runtime: node
+    plan: free
+    region: oregon
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    healthCheckPath: /
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: APP_NAME
+        value: VOXIRA
+      # Public URL of this web service (used for auth/session + CORS checks).
+      - key: APP_URL
+        sync: false
+      # Public URL of the TTS backend below — the web app proxies /api/* to it.
+      - key: BACKEND_URL
+        sync: false
+      # Comma-separated allowed browser origins.
+      - key: CORS_ORIGINS
+        sync: false
+      # --- Secrets: set in the Render dashboard, never committed ---
+      - key: GROQ_API_KEY
+        sync: false
+      - key: AUTH_SECRET
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: SESSION_TTL_HOURS
+        value: "168"
+
+  # ---------------------------------------------------------------------------
+  # 2) TTS backend — Python FastAPI service running the local ONNX speech models.
+  #    This is the service that CANNOT live on a serverless platform (Vercel):
+  #    it keeps hundreds of MB resident in RAM and runs long CPU-bound jobs.
+  # ---------------------------------------------------------------------------
+  - type: web
+    name: voxira-tts-backend
+    runtime: python
+    # `free` = 512 MB RAM / shared CPU and spins down when idle. Kokoro/Piper may
+    # exceed that budget — bump to `starter` or higher for real workloads.
+    plan: free
+    region: oregon
+    buildCommand: pip install -r requirements.txt
+    # Render injects $PORT; bind uvicorn to it.
+    startCommand: uvicorn backend.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.11.9"
+      - key: CORS_ORIGINS
+        sync: false
+      # local | groq | google
+      - key: LLM_PROVIDER
+        value: local
+      - key: LOCAL_LLM_BASE_URL
+        value: http://127.0.0.1:11434
+      - key: LOCAL_LLM_MODEL
+        value: llama3.2:3b
+      # Groq is LLM inference ONLY — it does NOT provide text-to-speech.
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GROQ_MODEL
+        value: openai/gpt-oss-120b
+      # Google Gemini is LLM inference ONLY — it does NOT provide text-to-speech.
+      - key: GOOGLE_API_KEY
+        sync: false
+      - key: GOOGLE_MODEL
+        value: gemini-flash-lite-latest
+      # local | cloud
+      - key: TTS_PROVIDER
+        value: local
+      - key: LOCAL_TTS_ENGINE
+        value: kokoro
+      # --- Postgres (Neon/Supabase) — optional; SQLite is the default ---
+      - key: DATABASE_URL
+        sync: false
+      # --- Audio storage: local | s3 (persistent object storage recommended) ---
+      - key: AUDIO_STORAGE_PROVIDER
+        value: local
+      - key: AUDIO_STORAGE_BUCKET
+        sync: false
+      - key: AUDIO_STORAGE_ACCESS_KEY
+        sync: false
+      - key: AUDIO_STORAGE_SECRET_KEY
+        sync: false
+      - key: AUDIO_STORAGE_ENDPOINT_URL
+        sync: false
