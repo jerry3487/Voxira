@@ -40,12 +40,28 @@ def _bearer_token(request: Request) -> Optional[str]:
     return None
 
 
+def _request_origin(request: Request) -> Optional[str]:
+    host = (
+        request.headers.get("x-forwarded-host")
+        or request.headers.get("host")
+        or ""
+    ).split(",")[0].strip()
+    if not host:
+        return None
+    proto = (
+        request.headers.get("x-forwarded-proto")
+        or request.url.scheme
+        or "http"
+    ).split(",")[0].strip()
+    return f"{proto}://{host}".rstrip("/")
+
+
 def _user_from_clerk(request: Request) -> Optional[Dict[str, Any]]:
     token = _bearer_token(request)
     if not token:
         return None
     try:
-        claims = verify_session_token(token)
+        claims = verify_session_token(token, request_origin=_request_origin(request))
     except ClerkAuthError as exc:
         raise _unauthorized(str(exc)) from exc
     except ClerkUnavailableError as exc:

@@ -197,15 +197,18 @@ def _env_int(name: str, default: int) -> int:
 # ---------------------------------------------------------------------------
 APP_NAME = _env("APP_NAME", "VOXIRA")
 NODE_ENV = _env("NODE_ENV", "development")
-IS_PRODUCTION = NODE_ENV.lower() == "production"
-APP_URL = _env("APP_URL", "http://localhost:3000")
+RENDER_EXTERNAL_URL = _env("RENDER_EXTERNAL_URL").rstrip("/")
+IS_PRODUCTION = NODE_ENV.lower() == "production" or bool(RENDER_EXTERNAL_URL)
+APP_URL = _env("APP_URL", RENDER_EXTERNAL_URL or "http://localhost:3000").rstrip("/")
 
 _default_origins = "http://localhost:3000,http://127.0.0.1:3000"
-CORS_ORIGINS: List[str] = [
-    origin.strip()
-    for origin in _env("CORS_ORIGINS", _default_origins).split(",")
-    if origin.strip()
-]
+CORS_ORIGINS: List[str] = list(
+    dict.fromkeys(
+        origin.strip().rstrip("/")
+        for origin in (_env("CORS_ORIGINS", _default_origins).split(",") + [APP_URL, RENDER_EXTERNAL_URL])
+        if origin.strip()
+    )
+)
 
 # ---------------------------------------------------------------------------
 # LLM provider

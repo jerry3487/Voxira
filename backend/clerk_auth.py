@@ -48,7 +48,7 @@ def _get_jwks_client() -> jwt.PyJWKClient:
     return _jwks_client
 
 
-def verify_session_token(token: str) -> Dict[str, Any]:
+def verify_session_token(token: str, request_origin: Optional[str] = None) -> Dict[str, Any]:
     """Verify a Clerk session JWT and return its claims.
 
     Raises ClerkAuthError for invalid/expired tokens and ClerkUnavailableError
@@ -86,11 +86,15 @@ def verify_session_token(token: str) -> Dict[str, Any]:
     except jwt.PyJWTError as exc:
         raise ClerkAuthError("Invalid session token.") from exc
 
-    # `azp` (authorized party) must be one of our known browser origins to
-    # prevent a token minted for another site from being replayed here.
+    # `azp` (authorized party) must match one of our known browser origins or
+    # the same-origin host serving this request, preventing cross-site token replay.
     azp = claims.get("azp")
-    if azp and config.CLERK_AUTHORIZED_PARTIES and azp.rstrip("/") not in config.CLERK_AUTHORIZED_PARTIES:
-        raise ClerkAuthError("Session token was issued for an untrusted origin.")
+    if azp and config.CLERK_AUTHORIZED_PARTIES:
+        allowed_parties = set(config.CLERK_AUTHORIZED_PARTIES)
+        if request_origin:
+            allowed_parties.add(request_origin.rstrip("/"))
+        if azp.rstrip("/") not in allowed_parties:
+            raise ClerkAuthError("Session token was issued for an untrusted origin.")
 
     if not claims.get("sub"):
         raise ClerkAuthError("Session token is missing a subject.")
