@@ -1,14 +1,31 @@
 # =============================================================================
-# VOXIRA — TTS BACKEND IMAGE (Python FastAPI + Kokoro-82M / Piper TTS)
+# VOXIRA — FULL-STACK DOCKER IMAGE (Vite React Frontend + FastAPI TTS Backend)
 # -----------------------------------------------------------------------------
-# This image is the LOCAL text-to-speech BACKEND ONLY (the FastAPI service that
-# runs the CPU/ONNX speech engines). It is NOT the VOXIRA web frontend.
-# Deploy the React/Vite frontend separately (e.g. Vercel) and point it at this
-# service with VITE_API_BASE_URL=<this-service-url>.
-#
-# Build:  docker build -t voxira-tts .
-# Run:    docker run -p 8000:8000 -v voxira_data:/app/data voxira-tts
+# Stage 1 builds the React/Vite UI into /frontend/dist.
+# Stage 2 installs Python + TTS runtime deps and serves BOTH the built UI (/)
+# and the FastAPI API (/api/*) on $PORT (8000 default).
 # =============================================================================
+
+# --- Stage 1: Frontend build --------------------------------------------------
+FROM node:22-slim AS frontend-builder
+
+WORKDIR /frontend
+
+COPY package.json package-lock.json ./
+RUN npm ci
+
+COPY index.html vite.config.ts tsconfig.json ./
+COPY src/ ./src/
+
+ARG VITE_CLERK_PUBLISHABLE_KEY=""
+ARG VITE_API_BASE_URL=""
+ENV VITE_CLERK_PUBLISHABLE_KEY=$VITE_CLERK_PUBLISHABLE_KEY \
+    VITE_API_BASE_URL=$VITE_API_BASE_URL
+
+RUN npm run build
+
+
+# --- Stage 2: Python FastAPI + TTS runtime -----------------------------------
 FROM python:3.12-slim
 
 ENV PYTHONUNBUFFERED=1 \
@@ -34,13 +51,12 @@ WORKDIR /app
 COPY requirements.txt ./
 RUN pip install --upgrade pip && pip install -r requirements.txt
 
-# Application code (the FastAPI app + engines + services).
+# Application code (the FastAPI app + engines + services) + built frontend.
 COPY backend/ ./backend/
+COPY --from=frontend-builder /frontend/dist ./dist/
 
 # Writable data layout. Models are downloaded at runtime (Settings -> Open-Source
 # Speech Models) or can be baked in by copying data/models/ before this line.
-# Kokoro-82M + Piper voices need several hundred MB of disk; mount a volume at
-# /app/data in production so models and audio persist across restarts.
 RUN mkdir -p \
         data/models/kokoro \
         data/models/piper \
@@ -51,7 +67,6 @@ RUN mkdir -p \
 EXPOSE 8000
 
 # Liveness probe against the FastAPI health endpoint.
-# Uses the stdlib (the slim base image has no curl/wget).
 HEALTHCHECK --interval=30s --timeout=5s --start-period=45s --retries=3 \
     CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=4).status == 200 else 1)"
 

@@ -1,4 +1,6 @@
+import json
 import logging
+import os
 import re
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -6,7 +8,7 @@ from typing import Any, Dict, Optional
 
 from fastapi import Depends, FastAPI, File, HTTPException, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel, Field
 
 from backend import config
@@ -446,4 +448,39 @@ def write_settings(
 # ---------------------------------------------------------------------------
 
 app.include_router(cloud_router)
+
+
+# ---------------------------------------------------------------------------
+# Static Frontend & SPA Fallback (for unified Docker / Render deployments)
+# ---------------------------------------------------------------------------
+
+
+@app.get("/{full_path:path}")
+def serve_frontend(full_path: str):
+    if full_path == "api" or full_path.startswith("api/"):
+        raise HTTPException(status_code=404, detail="Not Found")
+
+    dist_dir = (Path(__file__).resolve().parent.parent / "dist").resolve()
+    if not dist_dir.exists():
+        return {"status": "ok", "service": "VOXIRA API"}
+
+    if full_path:
+        candidate = (dist_dir / full_path).resolve()
+        if candidate.is_file() and candidate.is_relative_to(dist_dir):
+            return FileResponse(candidate)
+
+    index_path = dist_dir / "index.html"
+    if index_path.is_file():
+        html = index_path.read_text(encoding="utf-8")
+        clerk_key = (
+            os.getenv("VITE_CLERK_PUBLISHABLE_KEY")
+            or os.getenv("CLERK_PUBLISHABLE_KEY")
+            or ""
+        ).strip()
+        if clerk_key:
+            script_tag = f"<script>window.__VOXIRA_CLERK_KEY__={json.dumps(clerk_key)};</script>"
+            html = html.replace("</head>", f"{script_tag}</head>", 1)
+        return HTMLResponse(content=html)
+
+    return {"status": "ok", "service": "VOXIRA API"}
 
