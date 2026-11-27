@@ -149,10 +149,12 @@ export default function WorkspaceView({
   const [localError, setLocalError]     = useState(null);
   const [showAdvanced, setShowAdvanced] = useState(false);
 
-  const engineVoices = useMemo(
-    () => voices.filter((v) => v.engine === selectedEngine),
-    [voices, selectedEngine]
-  );
+  const engineVoices = useMemo(() => {
+    const byEngine = voices.filter((v) => v.engine === selectedEngine);
+    if (!selectedLanguage || selectedLanguage === 'auto') return byEngine;
+    const byLang = byEngine.filter((v) => v.language_code === selectedLanguage);
+    return byLang.length > 0 ? byLang : byEngine;
+  }, [voices, selectedEngine, selectedLanguage]);
 
   const availableLanguages = useMemo(() => {
     const map = new Map();
@@ -426,7 +428,14 @@ export default function WorkspaceView({
                     <button
                       key={eng}
                       type="button"
-                      onClick={() => onChangeEngine(eng)}
+                      onClick={() => {
+                        onChangeEngine(eng);
+                        const match =
+                          voices.find(
+                            (v) => v.engine === eng && v.language_code === selectedLanguage
+                          ) || voices.find((v) => v.engine === eng);
+                        if (match) onChangeVoiceId(match.id);
+                      }}
                       className="rounded-lg px-3 py-1.5 text-xs font-medium transition-all duration-150"
                       style={
                         selectedEngine === eng
@@ -442,7 +451,13 @@ export default function WorkspaceView({
                             }
                       }
                     >
-                      {eng === 'kokoro' ? 'Kokoro-82M' : eng === 'piper' ? 'Piper TTS' : eng}
+                      {eng === 'kokoro'
+                        ? 'Kokoro-82M'
+                        : eng === 'piper'
+                        ? 'Piper TTS'
+                        : eng === 'edge'
+                        ? 'Neural Edge'
+                        : eng}
                     </button>
                   ))}
                 </div>
@@ -470,11 +485,15 @@ export default function WorkspaceView({
                 className="vx-select w-full text-sm"
                 aria-label="Select voice"
               >
-                {engineVoices.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.name}{v.gender ? ` (${v.gender})` : ''}
-                  </option>
-                ))}
+                {engineVoices.length === 0 ? (
+                  <option value="">No voices installed — download models in Settings</option>
+                ) : (
+                  engineVoices.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.name} ({v.language}{v.gender ? ` · ${v.gender}` : ''})
+                    </option>
+                  ))
+                )}
               </select>
             </ControlRow>
 

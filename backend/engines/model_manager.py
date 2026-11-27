@@ -15,6 +15,7 @@ from backend.config import (
 )
 from backend.database import get_settings
 from backend.engines.base import TTSEngine
+from backend.engines.edge_engine import EdgeEngine
 from backend.engines.kokoro_engine import KokoroEngine
 from backend.engines.piper_engine import PiperEngine
 
@@ -26,6 +27,7 @@ class ModelManager:
         self.engines: Dict[str, TTSEngine] = {
             "kokoro": KokoroEngine(),
             "piper": PiperEngine(),
+            "edge": EdgeEngine(),
         }
         self._download_lock = threading.Lock()
         self._download_state: Dict[str, Dict[str, Any]] = {}

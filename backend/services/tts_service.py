@@ -87,13 +87,13 @@ class TTSService:
         except ValueError:
             voice_meta = self._find_voice(voice_id, None)
 
-        # If Tamil is detected or requested, route to an installed Piper Tamil voice
+        # If Tamil is detected or requested, route to an installed Tamil voice
         # if the selected voice/engine cannot synthesize Tamil
         if language_code == "ta-IN" and voice_meta.get("language_code") != "ta-IN":
             tamil_voices = [
                 v
                 for v in self._provider.list_voices()
-                if v.get("language_code") == "ta-IN" and v.get("engine") == "piper"
+                if v.get("language_code") == "ta-IN" and v.get("engine") in ("piper", "edge")
             ]
             if tamil_voices:
                 voice_meta = next(
