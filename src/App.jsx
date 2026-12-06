@@ -1,16 +1,31 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AudioLines, Loader2, Menu } from 'lucide-react';
+import {
+  AudioLines,
+  Headphones,
+  HelpCircle,
+  LayoutDashboard,
+  Library,
+  Loader2,
+  Menu,
+  MessagesSquare,
+  Mic2,
+  Music2,
+  Palette,
+  PhoneCall,
+  Settings,
+  Sparkles,
+  SunMoon,
+  Subtitles,
+} from 'lucide-react';
 import { useAuth } from '@clerk/react';
 import {
-  cancelTtsJob,
   deleteHistoryItem,
-  downloadModel,
   fetchDashboard,
   fetchEnhancementModes,
   fetchHistory,
-  fetchModelsStatus,
+  fetchLlmModels,
+  fetchProviderStatus,
   fetchSettings,
-  fetchTtsJob,
   fetchVoices,
   logoutUser,
   renameHistoryItem,
@@ -28,10 +43,16 @@ import SettingsView from './components/SettingsView.jsx';
 import AuthView from './components/AuthView.jsx';
 import AccountView from './components/AccountView.jsx';
 import VoiceCloningView from './components/VoiceCloningView.jsx';
+import VoiceDesignView from './components/VoiceDesignView.jsx';
+import TranscribeView from './components/TranscribeView.jsx';
+import DialogueView from './components/DialogueView.jsx';
 import SingingStudioView from './components/SingingStudioView.jsx';
+import VoiceChatView from './components/VoiceChatView.jsx';
+import HelpView from './components/HelpView.jsx';
+import CommandPalette from './components/CommandPalette.jsx';
 
 const SAMPLE_SCRIPT =
-  'Welcome to VOXIRA. Every voice in this workspace runs locally on your CPU using open-source models like Kokoro-82M and Piper TTS, with zero external cloud fees.';
+  'Welcome to VOXIRA. Type or paste any script, pick a voice, and turn your words into natural, studio-quality speech in seconds.';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState('dashboard');
@@ -42,9 +63,9 @@ export default function App() {
   const [dashboardLoading, setDashboardLoading] = useState(true);
 
   const [voices, setVoices] = useState([]);
-  const [capabilities, setCapabilities] = useState({});
-  const [modelsStatus, setModelsStatus] = useState(null);
-  const [ollamaStatus, setOllamaStatus] = useState({ available: false, models: [] });
+  const [models, setModels] = useState([]);
+  const [providerStatus, setProviderStatus] = useState(null);
+  const [llmAvailable, setLlmAvailable] = useState(false);
   const [settings, setSettings] = useState(null);
 
   const [historyItems, setHistoryItems] = useState([]);
@@ -53,14 +74,27 @@ export default function App() {
 
   // Workspace state
   const [text, setText] = useState(SAMPLE_SCRIPT);
-  const [selectedEngine, setSelectedEngine] = useState('kokoro');
-  const [selectedVoiceId, setSelectedVoiceId] = useState('af_heart');
+  const [selectedModel, setSelectedModel] = useState('inworld-tts-2');
+  const [selectedVoiceId, setSelectedVoiceId] = useState('');
   const [selectedLanguage, setSelectedLanguage] = useState('auto');
   const [speed, setSpeed] = useState(1.0);
   const [paragraphPause, setParagraphPause] = useState(0.4);
   const [audioFormat, setAudioFormat] = useState('wav');
   const [mp3Quality, setMp3Quality] = useState('high');
   const [enhancementMode, setEnhancementMode] = useState('Original Text');
+  const [ttsOptions, setTtsOptions] = useState({
+    deliveryMode: 'BALANCED',
+    reasoning: false,
+    reasoningContext: '',
+    captions: true,
+    denoise: false,
+    normalization: 'auto',
+  });
+  const [llmModels, setLlmModels] = useState([]);
+  const [llmOptions, setLlmOptions] = useState({ model: 'auto', reasoningEffort: 'none' });
+  const [singingLyrics, setSingingLyrics] = useState('');
+  const [pendingBrief, setPendingBrief] = useState('');
+  const [commandOpen, setCommandOpen] = useState(false);
 
   const [activeJob, setActiveJob] = useState(null);
   const [currentTrack, setCurrentTrack] = useState(null);
@@ -73,7 +107,8 @@ export default function App() {
   const [authLoading, setAuthLoading] = useState(true);
   const [syncNonce, setSyncNonce] = useState(0);
 
-  const pollTimerRef = useRef(null);
+  const generationRequestRef = useRef(null);
+  const defaultsAppliedRef = useRef(false);
   const authRef = useRef(false);
 
   // Sync light/dark class on <html>
@@ -90,37 +125,60 @@ export default function App() {
     if (!authRef.current) return;
     setBootError(null);
     try {
-      const [dashData, voiceData, modelData, enhanceData, settingsData] =
-        await Promise.all([
-          fetchDashboard(),
-          fetchVoices(),
-          fetchModelsStatus(),
-          fetchEnhancementModes(),
-          fetchSettings(),
-        ]);
+      const [dashData, enhanceData, settingsData, statusData] = await Promise.all([
+        fetchDashboard(),
+        fetchEnhancementModes(),
+        fetchSettings(),
+        fetchProviderStatus(),
+      ]);
 
       setDashboard(dashData);
-      setVoices(voiceData.voices || []);
-      setCapabilities(voiceData.capabilities || {});
-      setModelsStatus(modelData);
-      setOllamaStatus(enhanceData.ollama || { available: false, models: [] });
+      setLlmAvailable(!!enhanceData.available);
       setSettings(settingsData);
+      setProviderStatus(statusData);
+      setModels(statusData.tts_models || []);
 
       if (settingsData?.theme === 'dark') {
         setTheme('dark');
       }
-
-      const loadedVoices = voiceData.voices || [];
-      if (loadedVoices.length > 0) {
-        setSelectedEngine((prev) => {
-          const preferred = settingsData?.default_engine || prev;
-          return loadedVoices.some((v) => v.engine === preferred)
-            ? preferred
-            : loadedVoices[0].engine;
+      if (settingsData?.default_model && !defaultsAppliedRef.current) {
+        setSelectedModel(settingsData.default_model);
+      }
+      if (settingsData?.default_format && !defaultsAppliedRef.current) {
+        setAudioFormat(settingsData.default_format);
+      }
+      if (settingsData && !defaultsAppliedRef.current) {
+        defaultsAppliedRef.current = true;
+        setTtsOptions((o) => ({
+          ...o,
+          deliveryMode: settingsData.default_delivery_mode || o.deliveryMode,
+          reasoning: settingsData.default_tts_reasoning === 'on',
+        }));
+        setLlmOptions({
+          model: settingsData.default_llm_model || 'auto',
+          reasoningEffort: settingsData.default_reasoning_effort || 'none',
         });
-        setSelectedVoiceId((prev) =>
-          loadedVoices.some((v) => v.id === prev) ? prev : loadedVoices[0].id
-        );
+      }
+
+      // The model catalogue is optional: the UI falls back to "Auto".
+      fetchLlmModels()
+        .then((res) => setLlmModels(res.models || []))
+        .catch(() => setLlmModels([]));
+
+      // Voices come from the AI engine; a missing/invalid key must not break the rest of the app.
+      try {
+        const voiceData = await fetchVoices();
+        const loadedVoices = voiceData.voices || [];
+        setVoices(loadedVoices);
+        if (loadedVoices.length > 0) {
+          setSelectedVoiceId((prev) =>
+            loadedVoices.some((v) => v.id === prev) ? prev : loadedVoices[0].id
+          );
+        }
+      } catch (voiceErr) {
+        if (voiceErr?.status === 401) throw voiceErr;
+        setVoices([]);
+        setBootError(`Could not load voices: ${voiceErr.message}`);
       }
       if (!currentTrack && dashData?.recent_generations?.length > 0) {
         setCurrentTrack(dashData.recent_generations[0]);
@@ -132,8 +190,7 @@ export default function App() {
         return;
       }
       setBootError(
-        err.message ||
-          'Unable to connect to local Python FastAPI backend. Ensure the server is running.'
+        err.message || 'Unable to connect to the VOXIRA backend. Ensure the server is running.'
       );
     } finally {
       setDashboardLoading(false);
@@ -171,6 +228,7 @@ export default function App() {
       setUser(null);
       setDashboard(null);
       setHistoryItems([]);
+      defaultsAppliedRef.current = false;
       setAuthLoading(false);
       return undefined;
     }
@@ -198,7 +256,7 @@ export default function App() {
     })();
     return () => {
       cancelled = true;
-      if (pollTimerRef.current) clearInterval(pollTimerRef.current);
+      if (generationRequestRef.current) generationRequestRef.current.abort();
     };
   }, [isLoaded, isSignedIn, syncNonce, loadAllData, loadHistory]);
 
@@ -208,26 +266,6 @@ export default function App() {
     }, 180);
     return () => clearTimeout(timer);
   }, [historySearch, loadHistory]);
-
-  // Keep selectedVoiceId and selectedLanguage aligned when switching engine
-  const handleEngineChange = (nextEngine) => {
-    setSelectedEngine(nextEngine);
-    const matching = voices.filter((v) => v.engine === nextEngine);
-    if (selectedLanguage !== 'auto') {
-      const langMatches = matching.filter((v) => v.language_code === selectedLanguage);
-      if (langMatches.length > 0) {
-        if (!langMatches.some((v) => v.id === selectedVoiceId)) {
-          setSelectedVoiceId(langMatches[0].id);
-        }
-        return;
-      } else {
-        setSelectedLanguage('auto');
-      }
-    }
-    if (matching.length > 0 && !matching.some((v) => v.id === selectedVoiceId)) {
-      setSelectedVoiceId(matching[0].id);
-    }
-  };
 
   const handleToggleTheme = async () => {
     const next = theme === 'dark' ? 'light' : 'dark';
@@ -240,69 +278,139 @@ export default function App() {
   };
 
   const stopPolling = () => {
-    if (pollTimerRef.current) {
-      clearInterval(pollTimerRef.current);
-      pollTimerRef.current = null;
+    // Abort an in-flight generation request (the "Cancel" button / logout).
+    if (generationRequestRef.current) {
+      generationRequestRef.current.abort();
+      generationRequestRef.current = null;
     }
   };
 
   const handleGenerate = async (payload) => {
     stopPolling();
     setWorkspaceError(null);
+    const controller = new AbortController();
+    generationRequestRef.current = controller;
+    setActiveJob({ status: 'processing' });
     try {
-      const job = await startTtsGeneration(payload);
-      setActiveJob(job);
-
-      pollTimerRef.current = setInterval(async () => {
-        try {
-          const updated = await fetchTtsJob(job.job_id);
-          setActiveJob(updated);
-
-          if (updated.status === 'completed') {
-            stopPolling();
-            if (updated.generation) {
-              setCurrentTrack(updated.generation);
-            }
-            loadAllData();
-            loadHistory(historySearch);
-          } else if (updated.status === 'error') {
-            stopPolling();
-            setWorkspaceError(updated.error || 'Speech generation failed.');
-          } else if (updated.status === 'cancelled') {
-            stopPolling();
-          }
-        } catch (err) {
-          stopPolling();
-          if (err?.status === 401) {
-            authRef.current = false;
-            setUser(null);
-            return;
-          }
-          setWorkspaceError(err.message || 'Lost connection while tracking generation.');
-        }
-      }, 400);
+      const result = await startTtsGeneration(payload, controller.signal);
+      setActiveJob({ status: 'completed', generation: result.generation });
+      if (result.generation) setCurrentTrack(result.generation);
+      loadAllData();
+      loadHistory(historySearch);
     } catch (err) {
-      setWorkspaceError(err.message || 'Failed to start speech generation.');
+      if (err?.name === 'AbortError') {
+        setActiveJob({ status: 'cancelled' });
+        return;
+      }
+      if (err?.status === 401) {
+        authRef.current = false;
+        setUser(null);
+        return;
+      }
+      setActiveJob({ status: 'error', error: err.message });
+      setWorkspaceError(err.message || 'Speech generation failed.');
+    } finally {
+      if (generationRequestRef.current === controller) generationRequestRef.current = null;
     }
   };
 
-  const handleStopGeneration = async () => {
-    if (!activeJob?.job_id) return;
-    try {
-      const updated = await cancelTtsJob(activeJob.job_id);
-      setActiveJob(updated);
-      stopPolling();
-    } catch {
-      stopPolling();
-    }
+  const handleStopGeneration = () => {
+    stopPolling();
   };
 
   const handleSelectVoiceFromLibrary = (voice) => {
-    setSelectedEngine(voice.engine);
     setSelectedVoiceId(voice.id);
-    setSelectedLanguage(voice.language_code);
     setActiveTab('workspace');
   };
+
+  // Called by the voice-cloning page after a clone is created or deleted.
+  const refreshVoices = async () => {
+    try {
+      const voiceData = await fetchVoices();
+      setVoices(voiceData.voices || []);
+    } catch {
+      // Voice list errors are surfaced by loadAllData.
+    }
+  };
+
+  // Dialogue / singing studios save to history too.
+  const handleStudioGenerated = (generation) => {
+    if (generation) setCurrentTrack(generation);
+    loadAllData();
+    loadHistory(historySearch);
+  };
+
+  const handleSendToWorkspace = (value) => {
+    setText(value);
+    setEnhancementMode('Original Text');
+    setActiveTab('workspace');
+  };
+
+  const handleSendToSinging = (value) => {
+    setSingingLyrics(value);
+    setActiveTab('singing');
+  };
+
+  const handleUseClonedVoice = (voiceId) => {
+    setSelectedVoiceId(voiceId);
+    setActiveTab('workspace');
+  };
+
+  // Prompt-first dashboard: hand the typed idea to the right studio.
+  const handleQuickAction = (action, value) => {
+    if (action === 'speak') {
+      if (value) {
+        setText(value);
+        setEnhancementMode('Original Text');
+      }
+      setActiveTab('workspace');
+    } else if (action === 'write') {
+      setPendingBrief(value || '');
+      setActiveTab('workspace');
+    } else if (action === 'sing') {
+      if (value) setSingingLyrics(value);
+      setActiveTab('singing');
+    } else if (action === 'dialogue') {
+      setActiveTab('dialogue');
+    }
+  };
+
+  // Global ⌘K / Ctrl+K opens the command palette.
+  useEffect(() => {
+    const onKey = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCommandOpen((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  // The brief is consumed once the workspace has mounted with it.
+  useEffect(() => {
+    if (pendingBrief && activeTab !== 'workspace') setPendingBrief('');
+  }, [activeTab, pendingBrief]);
+
+  const go = (tab) => () => setActiveTab(tab);
+  const commandItems = [
+    { id: 'go-dashboard', label: 'Dashboard', group: 'Navigate', icon: LayoutDashboard, run: go('dashboard') },
+    { id: 'go-workspace', label: 'Text to Speech', group: 'Navigate', icon: AudioLines, keywords: 'tts generate', run: go('workspace') },
+    { id: 'go-dialogue', label: 'Dialogue Studio', group: 'Navigate', icon: MessagesSquare, keywords: 'script conversation podcast', run: go('dialogue') },
+    { id: 'go-singing', label: 'Singing Studio', group: 'Navigate', icon: Music2, keywords: 'song lyrics music', run: go('singing') },
+    { id: 'go-transcribe', label: 'Speech to Text', group: 'Navigate', icon: Subtitles, keywords: 'stt transcribe subtitles', run: go('transcribe') },
+    { id: 'go-voice-chat', label: 'Live Voice Chat', group: 'Navigate', icon: PhoneCall, keywords: 'realtime call talk', run: go('voice-chat') },
+    { id: 'go-voice-cloning', label: 'Voice Cloning', group: 'Navigate', icon: Mic2, keywords: 'clone record', run: go('voice-cloning') },
+    { id: 'go-voice-design', label: 'Voice Design', group: 'Navigate', icon: Palette, keywords: 'design describe', run: go('voice-design') },
+    { id: 'go-voices', label: 'Voice Library', group: 'Navigate', icon: Library, run: go('voices') },
+    { id: 'go-history', label: 'Audio Library', group: 'Navigate', icon: Headphones, keywords: 'history generations', run: go('history') },
+    { id: 'go-settings', label: 'Settings', group: 'Navigate', icon: Settings, run: go('settings') },
+    { id: 'go-help', label: 'Help & Support', group: 'Navigate', icon: HelpCircle, keywords: 'faq docs', run: go('help') },
+    { id: 'act-new', label: 'New speech from blank page', group: 'Actions', icon: AudioLines, run: () => { setText(''); setActiveTab('workspace'); } },
+    { id: 'act-write', label: 'Write a script with AI', group: 'Actions', icon: Sparkles, keywords: 'llm generate brief', run: () => handleQuickAction('write', '') },
+    { id: 'act-call', label: 'Start a live voice conversation', group: 'Actions', icon: PhoneCall, run: go('voice-chat') },
+    { id: 'act-theme', label: theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode', group: 'Actions', icon: SunMoon, keywords: 'theme dark light', run: () => setTheme((t) => (t === 'dark' ? 'light' : 'dark')) },
+  ];
 
   const handlePlayHistoryTrack = (item) => {
     setCurrentTrack(item);
@@ -328,13 +436,15 @@ export default function App() {
   const handleSaveSettings = async (updates) => {
     const saved = await updateSettings(updates);
     setSettings(saved);
+    // A changed default applies to the current session straight away.
+    if (updates.default_model) setSelectedModel(updates.default_model);
+    if (updates.default_format) setAudioFormat(updates.default_format);
+    if (updates.default_delivery_mode) setTtsOptions((o) => ({ ...o, deliveryMode: updates.default_delivery_mode }));
+    if (updates.default_tts_reasoning) setTtsOptions((o) => ({ ...o, reasoning: updates.default_tts_reasoning === 'on' }));
+    if (updates.default_llm_model) setLlmOptions((o) => ({ ...o, model: updates.default_llm_model }));
+    if (updates.default_reasoning_effort) setLlmOptions((o) => ({ ...o, reasoningEffort: updates.default_reasoning_effort }));
     await loadAllData();
-  };
-
-  const handleDownloadModel = async (engine, voiceId) => {
-    const status = await downloadModel(engine, voiceId);
-    setModelsStatus(status);
-    await loadAllData();
+    return saved;
   };
 
   const handleLogout = async () => {
@@ -365,11 +475,11 @@ export default function App() {
     setSyncNonce((n) => n + 1);
   };
 
-  const engineSummary = modelsStatus?.kokoro?.installed
-    ? `Kokoro-82M (${voices.filter((v) => v.engine === 'kokoro').length} voices)`
-    : modelsStatus?.piper?.installed
-      ? `Piper TTS (${voices.filter((v) => v.engine === 'piper').length} voices)`
-      : 'No model downloaded';
+  const engineSummary = providerStatus?.available
+    ? `${models.find((m) => m.id === selectedModel)?.name || 'VOXIRA Studio'} · ${voices.length} voices`
+    : providerStatus?.configured
+      ? 'VOXIRA AI unreachable'
+      : 'VOXIRA AI not configured';
 
   if (!isLoaded || authLoading) {
     return (
@@ -427,6 +537,7 @@ export default function App() {
 
   return (
     <div className="flex min-h-screen" style={{ background: 'var(--color-bg)', color: 'var(--color-text-primary)' }}>
+      <CommandPalette open={commandOpen} onClose={() => setCommandOpen(false)} items={commandItems} />
       <Sidebar
         activeTab={activeTab}
         onSelectTab={setActiveTab}
@@ -480,12 +591,14 @@ export default function App() {
               loading={dashboardLoading}
               onNavigate={setActiveTab}
               onPlayTrack={handlePlayHistoryTrack}
-              theme={theme}
-              onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
               user={user}
               voices={voices}
-              historyItems={historyItems}
               activeJob={activeJob}
+              providerStatus={providerStatus}
+              llmModelsCount={llmModels.length}
+              onQuickAction={handleQuickAction}
+              onOpenCommand={() => setCommandOpen(true)}
+              onUseVoice={handleUseClonedVoice}
             />
           )}
 
@@ -494,9 +607,9 @@ export default function App() {
               text={text}
               onChangeText={setText}
               voices={voices}
-              capabilities={capabilities}
-              selectedEngine={selectedEngine}
-              onChangeEngine={handleEngineChange}
+              models={models}
+              selectedModel={selectedModel}
+              onChangeModel={setSelectedModel}
               selectedVoiceId={selectedVoiceId}
               onChangeVoiceId={setSelectedVoiceId}
               selectedLanguage={selectedLanguage}
@@ -511,22 +624,72 @@ export default function App() {
               onChangeMp3Quality={setMp3Quality}
               enhancementMode={enhancementMode}
               onChangeEnhancementMode={setEnhancementMode}
-              ollamaStatus={ollamaStatus}
+              llmAvailable={llmAvailable}
               activeJob={activeJob}
               onGenerate={handleGenerate}
               onStopGeneration={handleStopGeneration}
               currentTrack={currentTrack}
               workspaceError={workspaceError}
               onClearError={() => setWorkspaceError(null)}
+              ttsOptions={ttsOptions}
+              onChangeTtsOptions={setTtsOptions}
+              llmModels={llmModels}
+              llmOptions={llmOptions}
+              onChangeLlmOptions={setLlmOptions}
+              initialBrief={pendingBrief}
+            />
+          )}
+
+          {activeTab === 'dialogue' && (
+            <DialogueView
+              voices={voices}
+              llmAvailable={llmAvailable}
+              llmModels={llmModels}
+              llmOptions={llmOptions}
+              onChangeLlmOptions={setLlmOptions}
+              onGenerated={handleStudioGenerated}
+            />
+          )}
+
+          {activeTab === 'singing' && (
+            <SingingStudioView
+              voices={voices}
+              singingStyles={providerStatus?.singing_styles}
+              initialLyrics={singingLyrics}
+              llmAvailable={llmAvailable}
+              llmModels={llmModels}
+              llmOptions={llmOptions}
+              onChangeLlmOptions={setLlmOptions}
+              onGenerated={handleStudioGenerated}
+            />
+          )}
+
+          {activeTab === 'transcribe' && (
+            <TranscribeView
+              sttLanguages={providerStatus?.stt_languages}
+              onSendToWorkspace={handleSendToWorkspace}
+              onSendToSinging={handleSendToSinging}
+            />
+          )}
+
+          {activeTab === 'voice-chat' && (
+            <VoiceChatView voices={voices} llmModels={llmModels} llmOptions={llmOptions} onChangeLlmOptions={setLlmOptions} />
+          )}
+
+          {activeTab === 'voice-design' && (
+            <VoiceDesignView
+              inworldReady={!!providerStatus?.configured}
+              onVoicesChanged={refreshVoices}
+              onUseVoice={handleUseClonedVoice}
             />
           )}
 
           {activeTab === 'voice-cloning' && (
-            <VoiceCloningView />
-          )}
-
-          {activeTab === 'singing-studio' && (
-            <SingingStudioView />
+            <VoiceCloningView
+              inworldReady={!!providerStatus?.configured}
+              onVoicesChanged={refreshVoices}
+              onUseVoice={handleUseClonedVoice}
+            />
           )}
 
           {activeTab === 'voices' && (
@@ -554,15 +717,17 @@ export default function App() {
           {activeTab === 'settings' && (
             <SettingsView
               settings={settings}
-              modelsStatus={modelsStatus}
-              ollamaStatus={ollamaStatus}
+              models={models}
+              providerStatus={providerStatus}
               theme={theme}
               onToggleTheme={handleToggleTheme}
               onSaveSettings={handleSaveSettings}
-              onDownloadModel={handleDownloadModel}
+              llmModels={llmModels}
               onRefreshStatus={loadAllData}
             />
           )}
+
+          {activeTab === 'help' && <HelpView onNavigate={setActiveTab} />}
 
           {activeTab === 'account' && (
             <AccountView user={user} onLogout={handleLogout} />

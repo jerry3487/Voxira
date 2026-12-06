@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import {
-  Download,
   Loader2,
   Moon,
   Palette,
@@ -9,8 +8,6 @@ import {
   Sun,
   Zap,
   Database,
-  HardDrive,
-  Globe,
   Shield,
 } from 'lucide-react';
 
@@ -53,54 +50,54 @@ function SettingRow({ label, description, children }) {
   );
 }
 
-function ModelCard({ name, detail, installed, canDownload, onDownload, downloading }) {
+function StatusBadge({ ok, okText, badText }) {
   return (
-    <div
-      className="flex items-start justify-between gap-4 rounded-xl p-4"
-      style={{ background: 'var(--color-surface-2)', border: '1px solid var(--color-border)' }}
+    <span
+      className={`vx-badge ${ok ? 'vx-badge-success' : 'vx-badge-warning'}`}
     >
-      <div>
-        <div className="text-sm font-semibold" style={{ color: 'var(--color-text-primary)' }}>{name}</div>
-        <div className="mt-0.5 text-xs" style={{ color: 'var(--color-text-muted)' }}>{detail}</div>
-      </div>
-      <div className="flex items-center gap-3">
-        <span className={`vx-badge ${installed ? 'vx-badge-success' : 'vx-badge-warning'}`}>
-          <span className={`vx-dot mr-1 ${installed ? 'vx-dot-success' : 'vx-dot-warning'}`} />
-          {installed ? 'Installed' : 'Not Downloaded'}
-        </span>
-        {canDownload && !installed && (
-          <button
-            type="button"
-            onClick={onDownload}
-            disabled={downloading}
-            className="vx-btn-secondary text-xs"
-            style={{ padding: '0.25rem 0.75rem' }}
-          >
-            {downloading ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-            ) : (
-              <Download className="h-3.5 w-3.5" aria-hidden="true" />
-            )}
-            Download
-          </button>
-        )}
-      </div>
+      <span className={`vx-dot mr-1 ${ok ? 'vx-dot-success' : 'vx-dot-warning'}`} />
+      {ok ? okText : badText}
+    </span>
+  );
+}
+
+function ChoiceButtons({ options, value, onChange, disabled }) {
+  return (
+    <div className="flex gap-2 flex-wrap">
+      {options.map((opt) => (
+        <button
+          key={opt.value}
+          type="button"
+          disabled={disabled}
+          onClick={() => onChange(opt.value)}
+          title={opt.title}
+          className="rounded-xl px-3 py-2 text-sm font-medium transition-all"
+          style={
+            value === opt.value
+              ? { background: 'var(--color-accent-glow)', color: 'var(--color-accent)', border: '1px solid var(--glass-border)' }
+              : { background: 'var(--color-surface-2)', color: 'var(--color-text-secondary)', border: '1px solid var(--color-border)' }
+          }
+          aria-pressed={value === opt.value}
+        >
+          {opt.label}
+        </button>
+      ))}
     </div>
   );
 }
 
 export default function SettingsView({
   settings,
-  modelsStatus,
-  ollamaStatus,
+  models = [],
+  providerStatus,
   theme,
   onToggleTheme,
   onSaveSettings,
-  onDownloadModel,
   onRefreshStatus,
+  llmModels = [],
 }) {
-  const [downloading, setDownloading]   = useState({});
   const [saving, setSaving]             = useState(false);
+  const [refreshing, setRefreshing]     = useState(false);
   const [localSettings, setLocalSettings] = useState(settings || {});
 
   const handleSave = async (key, value) => {
@@ -113,17 +110,17 @@ export default function SettingsView({
     }
   };
 
-  const handleDownload = async (engine, voiceId) => {
-    setDownloading((d) => ({ ...d, [engine]: true }));
+  const handleRefresh = async () => {
+    setRefreshing(true);
     try {
-      await onDownloadModel(engine, voiceId);
+      await onRefreshStatus();
     } finally {
-      setDownloading((d) => ({ ...d, [engine]: false }));
+      setRefreshing(false);
     }
   };
 
-  const kokoro = modelsStatus?.kokoro;
-  const piper  = modelsStatus?.piper;
+  const configured = !!providerStatus?.configured;
+  const available = !!providerStatus?.available;
 
   return (
     <div className="space-y-6 vx-animate-appear">
@@ -134,7 +131,7 @@ export default function SettingsView({
           <span className="vx-gradient-text">Settings</span>
         </h1>
         <p className="mt-1 text-sm" style={{ color: 'var(--color-text-secondary)' }}>
-          Configure VOXIRA appearance, models, and preferences
+          Configure VOXIRA appearance, speech defaults, and your AI engine connection
         </p>
       </div>
 
@@ -177,88 +174,152 @@ export default function SettingsView({
         </SettingRow>
       </Section>
 
-      {/* AI Models */}
-      <Section title="Local AI Models" icon={Database}>
+      {/* AI engine connection */}
+      <Section title="VOXIRA AI Engine" icon={Zap}>
         <p className="mb-4 text-sm" style={{ color: 'var(--color-text-muted)' }}>
-          VOXIRA uses open-source models that run entirely on your CPU. No external API fees.
+          One AI key powers speech, voice cloning, transcription, live chat and AI writing.
+          The key lives only on the server and is never sent to your browser.
         </p>
-
-        <div className="space-y-3">
-          <ModelCard
-            name="Kokoro-82M"
-            detail={`Apache-2.0 · ${kokoro?.voice_count || 0} voices · ${kokoro?.size_mb || 0} MB`}
-            installed={!!kokoro?.installed}
-            canDownload={true}
-            downloading={!!downloading.kokoro}
-            onDownload={() => handleDownload('kokoro', 'default')}
-          />
-          <ModelCard
-            name="Piper TTS"
-            detail={`MIT · ${piper?.voice_count || 0} voices installed`}
-            installed={!!piper?.installed}
-            canDownload={true}
-            downloading={!!downloading.piper}
-            onDownload={() => handleDownload('piper', 'default')}
-          />
-          <div
-            className="flex items-center justify-between gap-4 rounded-xl p-4"
-            style={{ background: 'var(--color-surface-2)', border: '1px solid var(--color-border)' }}
-          >
-            <div>
-              <div className="text-sm font-semibold" style={{ color: 'var(--color-text-primary)' }}>
-                Ollama LLM Agent
-              </div>
-              <div className="mt-0.5 text-xs" style={{ color: 'var(--color-text-muted)' }}>
-                Optional · Local LLM for text enhancement
-              </div>
-            </div>
-            <div className="flex items-center gap-3">
-              <span className={`vx-badge ${ollamaStatus?.available ? 'vx-badge-success' : 'vx-badge-muted'}`}
-                style={!ollamaStatus?.available ? { background: 'var(--color-surface-3)', color: 'var(--color-text-muted)', border: '1px solid var(--color-border)' } : {}}
-              >
-                <span className={`vx-dot mr-1 ${ollamaStatus?.available ? 'vx-dot-success' : 'vx-dot-muted'}`} />
-                {ollamaStatus?.available ? 'Connected' : 'Offline'}
-              </span>
-              <button
-                type="button"
-                onClick={onRefreshStatus}
-                className="vx-btn-ghost p-1.5"
-                aria-label="Refresh model status"
-              >
+        <SettingRow
+          label="Connection"
+          description={
+            available
+              ? `${providerStatus?.voices ?? 0} voices available in your workspace`
+              : providerStatus?.reason || 'Checking…'
+          }
+        >
+          <div className="flex items-center gap-3">
+            <StatusBadge
+              ok={available}
+              okText="Connected"
+              badText={configured ? 'Unreachable' : 'API key missing'}
+            />
+            <button
+              type="button"
+              onClick={handleRefresh}
+              className="vx-btn-ghost p-1.5"
+              aria-label="Re-check AI engine connection"
+            >
+              {refreshing ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+              ) : (
                 <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-            </div>
+              )}
+            </button>
           </div>
-        </div>
+        </SettingRow>
+        <SettingRow
+          label="Text refinement model"
+          description="Language model used by the Enhance button in the workspace"
+        >
+          <span className="vx-badge vx-badge-blue">{providerStatus?.llm_model || 'auto'}</span>
+        </SettingRow>
       </Section>
 
-      {/* Cloud AI — info only */}
-      <Section title="Cloud AI Processing" icon={Zap}>
-        <div
-          className="rounded-xl p-4 text-sm"
-          style={{ background: 'var(--color-surface-2)', border: '1px solid var(--color-border)' }}
+      {/* Speech defaults */}
+      <Section title="Speech Defaults" icon={Database}>
+        <SettingRow
+          label="Default speech model"
+          description="VOXIRA Studio gives the best quality; VOXIRA Flash is faster and cheaper"
         >
-          <p className="font-semibold mb-1" style={{ color: 'var(--color-laser-mint)' }}>
-            Voice Cloning & Singing Conversion
-          </p>
-          <p style={{ color: 'var(--color-text-secondary)' }}>
-            Voice Cloning and Singing Voice Conversion use the high-fidelity local neural DSP engine for instant, 100% free, and unlimited audio processing. No paid APIs or subscriptions required.
-          </p>
-          <p className="mt-2 text-xs" style={{ color: 'var(--color-text-muted)' }}>
-            Unlimited local processing · 100% free · Zero cost
-          </p>
-        </div>
+          <ChoiceButtons
+            disabled={saving}
+            value={localSettings.default_model || settings?.default_model}
+            onChange={(v) => handleSave('default_model', v)}
+            options={models.map((m) => ({ value: m.id, label: m.name, title: m.description }))}
+          />
+        </SettingRow>
+        <SettingRow label="Default audio format" description="Format used for new generations">
+          <ChoiceButtons
+            disabled={saving}
+            value={localSettings.default_format || settings?.default_format || 'wav'}
+            onChange={(v) => handleSave('default_format', v)}
+            options={[
+              { value: 'wav', label: 'WAV' },
+              { value: 'mp3', label: 'MP3' },
+            ]}
+          />
+        </SettingRow>
+        <SettingRow label="Default delivery (VOXIRA Studio)" description="Stable is most predictable; Creative has the widest emotional range">
+          <ChoiceButtons
+            disabled={saving}
+            value={localSettings.default_delivery_mode || settings?.default_delivery_mode || 'BALANCED'}
+            onChange={(v) => handleSave('default_delivery_mode', v)}
+            options={[
+              { value: 'STABLE', label: 'Stable' },
+              { value: 'BALANCED', label: 'Balanced' },
+              { value: 'CREATIVE', label: 'Creative' },
+            ]}
+          />
+        </SettingRow>
+        <SettingRow label="TTS reasoning by default" description="VOXIRA reads your script first and chooses how to deliver it (adds a little latency)">
+          <ChoiceButtons
+            disabled={saving}
+            value={localSettings.default_tts_reasoning || settings?.default_tts_reasoning || 'off'}
+            onChange={(v) => handleSave('default_tts_reasoning', v)}
+            options={[
+              { value: 'off', label: 'Off' },
+              { value: 'on', label: 'On' },
+            ]}
+          />
+        </SettingRow>
+      </Section>
+
+      {/* AI writing defaults */}
+      <Section title="AI Model & Reasoning" icon={Settings}>
+        <SettingRow label="Default language model" description="Used for AI writing, text refinement and live voice chat (all through your one AI key)">
+          <select
+            disabled={saving}
+            value={localSettings.default_llm_model || settings?.default_llm_model || 'auto'}
+            onChange={(e) => handleSave('default_llm_model', e.target.value)}
+            className="vx-select text-sm"
+            style={{ maxWidth: 320 }}
+            aria-label="Default language model"
+          >
+            <option value="auto">Auto (VOXIRA picks)</option>
+            {llmModels.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.provider ? `${m.provider} · ` : ''}
+                {m.name}
+                {m.reasoning ? ' · reasoning' : ''}
+              </option>
+            ))}
+          </select>
+        </SettingRow>
+        <SettingRow label="Default reasoning effort" description="How long reasoning models think before answering — higher is smarter but slower and costs more tokens">
+          <select
+            disabled={saving}
+            value={localSettings.default_reasoning_effort || settings?.default_reasoning_effort || 'none'}
+            onChange={(e) => handleSave('default_reasoning_effort', e.target.value)}
+            className="vx-select text-sm"
+            aria-label="Default reasoning effort"
+          >
+            {[
+              ['none', 'Off'],
+              ['minimal', 'Minimal'],
+              ['low', 'Low'],
+              ['medium', 'Medium'],
+              ['high', 'High'],
+              ['xhigh', 'Extra high'],
+              ['max', 'Max'],
+            ].map(([v, l]) => (
+              <option key={v} value={v}>
+                {l}
+              </option>
+            ))}
+          </select>
+        </SettingRow>
       </Section>
 
       {/* Privacy */}
       <Section title="Privacy & Storage" icon={Shield}>
         <SettingRow
           label="Audio retention"
-          description="Generated audio files are stored locally and accessible only to you"
+          description="Generated audio is stored by VOXIRA and accessible only to your account"
         >
           <span className="vx-badge vx-badge-success">
             <span className="vx-dot vx-dot-success mr-1" />
-            Local only
+            Private
           </span>
         </SettingRow>
         <SettingRow

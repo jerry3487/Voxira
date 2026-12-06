@@ -65,13 +65,13 @@ test('formatDuration and formatTotalDuration format seconds deterministically', 
 
 test('filterVoices filters by search, language, gender, and engine', () => {
   const sampleVoices = [
-    { id: 'af_heart', name: 'Heart', language: 'English (US)', language_code: 'en-US', gender: 'Female', style: 'Warm', engine: 'kokoro', engine_name: 'Kokoro-82M' },
-    { id: 'am_adam', name: 'Adam', language: 'English (US)', language_code: 'en-US', gender: 'Male', style: 'Narrative', engine: 'kokoro', engine_name: 'Kokoro-82M' },
-    { id: 'en_US-lessac-medium', name: 'Lessac', language: 'English (US)', language_code: 'en-US', gender: 'Female', style: 'Neutral', engine: 'piper', engine_name: 'Piper TTS' },
-    { id: 'ff_siwis', name: 'Siwis', language: 'French', language_code: 'fr-FR', gender: 'Female', style: 'Clear', engine: 'kokoro', engine_name: 'Kokoro-82M' },
+    { id: 'af_heart', name: 'Heart', language: 'English (US)', language_code: 'en-US', gender: 'Female', style: 'Warm', engine: 'inworld', engine_name: 'Inworld' },
+    { id: 'am_adam', name: 'Adam', language: 'English (US)', language_code: 'en-US', gender: 'Male', style: 'Narrative', engine: 'inworld', engine_name: 'Inworld' },
+    { id: 'en_US-lessac-medium', name: 'Lessac', language: 'English (US)', language_code: 'en-US', gender: 'Female', style: 'Neutral', engine: 'clone', engine_name: 'My Clone' },
+    { id: 'ff_siwis', name: 'Siwis', language: 'French', language_code: 'fr-FR', gender: 'Female', style: 'Clear', engine: 'inworld', engine_name: 'Inworld' },
   ];
 
-  assert.equal(filterVoices(sampleVoices, { engine: 'piper' }).length, 1);
+  assert.equal(filterVoices(sampleVoices, { engine: 'clone' }).length, 1);
   assert.equal(filterVoices(sampleVoices, { gender: 'Male' }).length, 1);
   assert.equal(filterVoices(sampleVoices, { language: 'fr-FR' }).length, 1);
   assert.equal(filterVoices(sampleVoices, { search: 'heart' })[0].id, 'af_heart');

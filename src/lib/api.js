@@ -1,5 +1,5 @@
 /**
- * REST client for VOXIRA Python FastAPI backend.
+ * REST client for the VOXIRA API (Vercel Functions: speech, cloning, transcription, AI writing).
  */
 
 const API_BASE = (import.meta.env?.VITE_API_BASE_URL || '').replace(/\/$/, '');
@@ -56,21 +56,13 @@ export function fetchVoices() {
   return requestJson('/api/voices');
 }
 
-export function startTtsGeneration(payload) {
+/** Synthesizes the whole script in one request and resolves with `{ status, generation }`. */
+export function startTtsGeneration(payload, signal) {
   return requestJson('/api/tts/generate', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
-  });
-}
-
-export function fetchTtsJob(jobId) {
-  return requestJson(`/api/tts/jobs/${encodeURIComponent(jobId)}`);
-}
-
-export function cancelTtsJob(jobId) {
-  return requestJson(`/api/tts/jobs/${encodeURIComponent(jobId)}/cancel`, {
-    method: 'POST',
+    signal,
   });
 }
 
@@ -78,20 +70,77 @@ export function fetchEnhancementModes() {
   return requestJson('/api/enhance/modes');
 }
 
-export function enhanceText(text, mode, model) {
+/** opts: { model?, reasoning_effort? } — resolves with { enhanced_text, reasoning, model_used, usage } */
+export function enhanceText(text, mode, opts = {}) {
+  const o = typeof opts === 'string' ? { model: opts } : opts || {};
   return requestJson('/api/enhance', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text, mode, model: model || null }),
+    body: JSON.stringify({ text, mode, model: o.model || null, reasoning_effort: o.reasoning_effort || null }),
   });
 }
 
-export function detectTextLanguage(text) {
-  return requestJson('/api/detect-language', {
+const postJson = (url, payload, signal) =>
+  requestJson(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text }),
+    body: JSON.stringify(payload),
+    signal,
   });
+
+/** { brief, format, length_words, language, expressive, web_search, model, reasoning_effort } */
+export function writeScript(payload) {
+  return postJson('/api/ai/write-script', payload);
+}
+
+export function fetchLlmModels() {
+  return requestJson('/api/llm/models');
+}
+
+// ---------------------------------------------------------------------------
+// Dialogue, singing, transcription, voice design, realtime
+// ---------------------------------------------------------------------------
+
+/** { lines: [{ voice_id, speaker, text }], language_code, delivery_mode, line_pause, audio_format, captions, title } */
+export function generateDialogue(payload, signal) {
+  return postJson('/api/tts/dialogue', payload, signal);
+}
+
+/** { lyrics, style, custom_style, voice_id, language_code, speed, verse_pause, audio_format, captions, title } */
+export function generateSinging(payload, signal) {
+  return postJson('/api/singing/generate', payload, signal);
+}
+
+/** file: File/Blob; opts: { language, voiceProfile, wordTimestamps } */
+export function transcribeAudio(file, opts = {}) {
+  const form = new FormData();
+  form.append('file', file, file.name || 'recording.wav');
+  form.append('language', opts.language || 'auto');
+  form.append('voice_profile', String(Boolean(opts.voiceProfile)));
+  form.append('word_timestamps', String(opts.wordTimestamps !== false));
+  return requestJson('/api/stt/transcribe', { method: 'POST', body: form });
+}
+
+/** { description, preview_text, language, samples } → { previews: [{ voice_id, audio_base64, signature }] } */
+export function designVoicePreview(payload) {
+  return postJson('/api/voice-design/preview', payload);
+}
+
+/** { voice_id, signature, name, description, language } */
+export function publishDesignedVoice(payload) {
+  return postJson('/api/voice-design/publish', payload);
+}
+
+export function createRealtimeSession() {
+  return requestJson('/api/realtime/session', { method: 'POST', cache: 'no-store' });
+}
+
+export function fetchCaptions(generationId) {
+  return requestJson(`/api/history/${encodeURIComponent(generationId)}/captions`);
+}
+
+export function captionsDownloadUrl(generationId, format = 'srt') {
+  return `${API_BASE}/api/history/${encodeURIComponent(generationId)}/captions?format=${format}`;
 }
 
 export async function extractDocumentText(file) {
@@ -122,16 +171,12 @@ export function deleteHistoryItem(id) {
   });
 }
 
-export function fetchModelsStatus() {
-  return requestJson('/api/models/status');
+export function fetchProviderStatus() {
+  return requestJson('/api/provider/status');
 }
 
-export function downloadModel(engine, voiceId = null) {
-  return requestJson('/api/models/download', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ engine, voice_id: voiceId }),
-  });
+export function previewVoiceUrl(voiceId) {
+  return `${API_BASE}/api/voices/${encodeURIComponent(voiceId)}/preview`;
 }
 
 export function fetchSettings() {
@@ -161,50 +206,23 @@ export function logoutUser() {
 }
 
 // ---------------------------------------------------------------------------
-// Voice Cloning & Singing Studio (OpenVoice V2 / Seed-VC)
+// Voice cloning (instant voice cloning)
 // ---------------------------------------------------------------------------
 
 export function fetchVoiceProfiles() {
   return requestJson('/api/voice-cloning/profiles');
 }
 
-export function createVoiceProfile(data) {
+/** formData fields: name, language, transcription?, remove_background_noise, consent, sample (File) */
+export function cloneVoice(formData) {
   return requestJson('/api/voice-cloning/profiles', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data),
+    body: formData,
   });
 }
 
-export function deleteVoiceProfile(profileId) {
-  return requestJson(`/api/voice-cloning/profiles/${encodeURIComponent(profileId)}`, {
+export function deleteVoiceProfile(voiceId) {
+  return requestJson(`/api/voice-cloning/profiles/${encodeURIComponent(voiceId)}`, {
     method: 'DELETE',
   });
 }
-
-export function startVoiceCloning(formData) {
-  return requestJson('/api/voice-cloning/generate', {
-    method: 'POST',
-    body: formData,
-  });
-}
-
-export function fetchVoiceCloningJob(jobId) {
-  return requestJson(`/api/voice-cloning/job/${encodeURIComponent(jobId)}`);
-}
-
-export function startSingingConversion(formData) {
-  return requestJson('/api/singing/convert', {
-    method: 'POST',
-    body: formData,
-  });
-}
-
-export function fetchSingingJob(jobId) {
-  return requestJson(`/api/singing/job/${encodeURIComponent(jobId)}`);
-}
-
-export function fetchSingingJobs() {
-  return requestJson('/api/singing/jobs');
-}
-

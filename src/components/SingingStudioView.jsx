@@ -1,490 +1,419 @@
-import React, { useRef, useState } from 'react';
-import {
-  AlertTriangle,
-  AudioLines,
-  CheckCircle2,
-  ChevronRight,
-  Disc,
-  Info,
-  Layers,
-  Loader2,
-  Mic2,
-  Music,
-  Music2,
-  Pause,
-  Play,
-  RotateCcw,
-  Sliders,
-  Square,
-  Upload,
-  Volume2,
-  VolumeX,
-  X,
-  Zap,
-} from 'lucide-react';
-import {
-  fetchSingingJob,
-  startSingingConversion,
-} from '../lib/api.js';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Disc, Download, FileAudio, Info, Loader2, Music, Music2, Play, Sliders, Square, Upload, Wand2, Zap } from 'lucide-react';
+import { generateSinging, transcribeAudio, writeScript } from '../lib/api.js';
+import AudioPlayer from './AudioPlayer.jsx';
+import { chip, DELIVERY_OPTIONS, ErrorBanner, Field, LanguageSelect, LlmControls, PageHeader, ReasoningPanel, Segmented, Toggle, VoiceSelect } from './ui.jsx';
 
-/* ── Timeline Track Lane ─────────────────────────────────── */
-function TimelineTrackLane({
-  trackNum,
-  name,
-  type,
-  color,
-  file,
-  onUpload,
-  error,
-  isOutput = false,
-  outputUrl = null,
-}) {
-  const [muted, setMuted] = useState(false);
-  const [solo, setSolo] = useState(false);
-  const [volume, setVolume] = useState(85);
+const FALLBACK_STYLES = [
+  { id: 'joyful', direction: 'sing joyfully with a bright upbeat melody' },
+  { id: 'ballad', direction: 'sing a slow emotional ballad with long held notes' },
+  { id: 'lullaby', direction: 'sing softly and gently like a lullaby' },
+  { id: 'pop', direction: 'sing in an energetic modern pop style' },
+  { id: 'soulful', direction: 'sing soulfully with rich vibrato' },
+  { id: 'folk', direction: 'sing warmly in a simple acoustic folk style' },
+  { id: 'opera', direction: 'sing dramatically in an operatic style' },
+  { id: 'rap', direction: 'rap rhythmically with confident flow' },
+  { id: 'chant', direction: 'chant rhythmically in a calm devotional style' },
+  { id: 'hum', direction: 'hum the melody softly' },
+];
 
-  return (
-    <div
-      className="rounded-2xl overflow-hidden p-3.5 space-y-2.5 transition-all"
-      style={{
-        background: 'var(--color-surface)',
-        border: `1.5px solid ${file || outputUrl ? color : 'var(--color-border)'}`,
-        boxShadow: file || outputUrl ? `0 0 20px ${color}1A` : 'var(--shadow-card)',
-      }}
-    >
-      {/* Track Header & Mixer Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div
-            className="flex h-7 w-7 items-center justify-center rounded-lg font-mono text-xs font-bold"
-            style={{ background: `${color}22`, color: color }}
-          >
-            {trackNum}
-          </div>
-          <div>
-            <div className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--color-text-primary)' }}>
-              {name}
-            </div>
-            <div className="text-[10px] font-mono" style={{ color: 'var(--color-text-muted)' }}>
-              {type}
-            </div>
-          </div>
-        </div>
+const SAMPLE_LYRICS = `Morning light is breaking through my window
+Every little worry fading slow
 
-        {/* Mute, Solo, Volume strip */}
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setMuted(!muted)}
-            className="px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase transition-colors"
-            style={{
-              background: muted ? 'var(--color-danger)' : 'var(--color-surface-2)',
-              color: muted ? '#fff' : 'var(--color-text-muted)',
-            }}
-          >
-            M
-          </button>
-          <button
-            type="button"
-            onClick={() => setSolo(!solo)}
-            className="px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase transition-colors"
-            style={{
-              background: solo ? 'var(--color-acid-lime)' : 'var(--color-surface-2)',
-              color: solo ? '#071719' : 'var(--color-text-muted)',
-            }}
-          >
-            S
-          </button>
-          <div className="hidden sm:flex items-center gap-1.5 pl-2">
-            <Volume2 className="h-3 w-3 text-[#568582]" />
-            <input
-              type="range"
-              min={0}
-              max={100}
-              value={muted ? 0 : volume}
-              onChange={(e) => setVolume(Number(e.target.value))}
-              className="studio-range w-16 h-1"
-            />
-          </div>
-        </div>
-      </div>
+Sing it loud and let the whole world know
+Today is ours, so let the music flow`;
 
-      {/* Track Waveform Timeline Lane */}
-      <div
-        className="relative h-20 rounded-xl overflow-hidden flex items-center justify-center px-4"
-        style={{
-          background: 'linear-gradient(90deg, #071719 0%, #103638 100%)',
-          border: '1px solid var(--color-border)',
-        }}
-      >
-        {file || outputUrl ? (
-          <div className="w-full flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
-              <span className="vx-dot" style={{ background: color, boxShadow: `0 0 8px ${color}` }} />
-              <div>
-                <div className="text-xs font-bold truncate max-w-xs" style={{ color: 'var(--color-text-primary)' }}>
-                  {file ? file.name : 'Master_Converted_Vocal_Take.wav'}
-                </div>
-                <div className="text-[10px] font-mono" style={{ color: 'var(--color-text-muted)' }}>
-                  {file ? `${(file.size / 1024 / 1024).toFixed(2)} MB • Active` : 'Master Vocal Take Ready'}
-                </div>
-              </div>
-            </div>
-
-            {/* Audio player preview */}
-            <audio
-              controls
-              src={file ? URL.createObjectURL(file) : outputUrl}
-              className="h-8 max-w-xs"
-            />
-          </div>
-        ) : (
-          <div className="flex flex-col items-center justify-center text-center">
-            <button
-              type="button"
-              onClick={onUpload}
-              className="vx-btn-ghost text-xs flex items-center gap-2"
-              style={{ color }}
-            >
-              <Upload className="h-3.5 w-3.5" />
-              <span>Load Audio File</span>
-            </button>
-            <span className="text-[10px]" style={{ color: 'var(--color-text-muted)' }}>
-              WAV, MP3, FLAC • Up to 50 MB
-            </span>
-          </div>
-        )}
-      </div>
-
-      {error && (
-        <p className="text-[11px] text-[#FF5A5F]">{error}</p>
-      )}
-    </div>
-  );
+/* ── Browser-side mixing (Web Audio): vocal + instrumental → stereo WAV ── */
+function encodeStereoWav(buffer) {
+  const channels = Math.min(2, buffer.numberOfChannels);
+  const frames = buffer.length;
+  const out = new DataView(new ArrayBuffer(44 + frames * channels * 2));
+  const str = (o, s) => [...s].forEach((c, i) => out.setUint8(o + i, c.charCodeAt(0)));
+  str(0, 'RIFF');
+  out.setUint32(4, 36 + frames * channels * 2, true);
+  str(8, 'WAVE');
+  str(12, 'fmt ');
+  out.setUint32(16, 16, true);
+  out.setUint16(20, 1, true);
+  out.setUint16(22, channels, true);
+  out.setUint32(24, buffer.sampleRate, true);
+  out.setUint32(28, buffer.sampleRate * channels * 2, true);
+  out.setUint16(32, channels * 2, true);
+  out.setUint16(34, 16, true);
+  str(36, 'data');
+  out.setUint32(40, frames * channels * 2, true);
+  const data = Array.from({ length: channels }, (_, c) => buffer.getChannelData(c));
+  let p = 44;
+  for (let i = 0; i < frames; i += 1) {
+    for (let c = 0; c < channels; c += 1) {
+      const s = Math.max(-1, Math.min(1, data[c][i]));
+      out.setInt16(p, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+      p += 2;
+    }
+  }
+  return new Blob([out], { type: 'audio/wav' });
 }
 
-export default function SingingStudioView() {
-  const sourceInputRef = useRef(null);
-  const refInputRef = useRef(null);
-
-  const [sourceFile, setSourceFile] = useState(null);
-  const [sourceError, setSourceError] = useState('');
-
-  const [referenceFile, setReferenceFile] = useState(null);
-  const [referenceError, setReferenceError] = useState('');
-
-  // Rights checklist
-  const [rightsChecked, setRightsChecked] = useState({
-    composition: false,
-    lyrics: false,
-    recording: false,
-    targetVoice: false,
-  });
-
-  // Mixer parameters
-  const [pitchShift, setPitchShift] = useState(0);
-  const [vocalTimbreBlend, setVocalTimbreBlend] = useState(100);
-
-  // Job execution
-  const [jobStatus, setJobStatus] = useState(null);
-  const [jobError, setJobError] = useState('');
-  const [outputUrl, setOutputUrl] = useState('');
-
-  const allRightsConfirmed = Object.values(rightsChecked).every(Boolean);
-
-  const validateAndSetAudio = (file, setter, errorSetter) => {
-    if (!file) return;
-    errorSetter('');
-    if (!file.type.startsWith('audio/')) {
-      errorSetter('Please upload an audio file.');
-      return;
+async function mixTracks(vocalUrl, musicFile, { vocalGain, musicGain, offset }) {
+  const decoder = new (window.AudioContext || window.webkitAudioContext)();
+  try {
+    const [vocalBytes, musicBytes] = await Promise.all([
+      fetch(vocalUrl, { credentials: 'include' }).then((r) => {
+        if (!r.ok) throw new Error('Could not load the vocal track.');
+        return r.arrayBuffer();
+      }),
+      musicFile.arrayBuffer(),
+    ]);
+    const [vocal, music] = await Promise.all([decoder.decodeAudioData(vocalBytes), decoder.decodeAudioData(musicBytes)]);
+    const sampleRate = 44100;
+    const length = Math.ceil(Math.max(music.duration, offset + vocal.duration) * sampleRate);
+    const ctx = new OfflineAudioContext(2, length, sampleRate);
+    const add = (buf, gain, at) => {
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      const g = ctx.createGain();
+      g.gain.value = gain;
+      src.connect(g).connect(ctx.destination);
+      src.start(at);
+    };
+    add(music, musicGain, 0);
+    add(vocal, vocalGain, Math.max(0, offset));
+    const rendered = await ctx.startRendering();
+    // Prevent clipping.
+    let peak = 0;
+    for (let c = 0; c < rendered.numberOfChannels; c += 1) {
+      const d = rendered.getChannelData(c);
+      for (let i = 0; i < d.length; i += 1) peak = Math.max(peak, Math.abs(d[i]));
     }
-    if (file.size > 50 * 1024 * 1024) {
-      errorSetter('File size limit is 50 MB.');
-      return;
-    }
-    setter(file);
-  };
-
-  const handleConvert = async () => {
-    if (!sourceFile || !referenceFile || !allRightsConfirmed) return;
-    setJobStatus('pending');
-    setJobError('');
-    setOutputUrl('');
-
-    try {
-      const formData = new FormData();
-      formData.append('source_audio', sourceFile);
-      formData.append('reference_audio', referenceFile);
-      formData.append('pitch_shift', pitchShift);
-      formData.append('timbre_blend', vocalTimbreBlend);
-
-      const data = await startSingingConversion(formData);
-      setJobStatus('processing');
-
-      const pollInterval = setInterval(async () => {
-        try {
-          const statusData = await fetchSingingJob(data.job_id);
-          if (statusData.status === 'completed') {
-            clearInterval(pollInterval);
-            setJobStatus('completed');
-            setOutputUrl(statusData.audio_url || '');
-          } else if (statusData.status === 'error') {
-            clearInterval(pollInterval);
-            setJobStatus('error');
-            setJobError(statusData.error || 'Singing conversion failed.');
-          } else if (statusData.status === 'quota_exhausted') {
-            clearInterval(pollInterval);
-            setJobStatus('quota_exhausted');
-            setJobError('GPU quota exhausted on ZeroGPU.');
-          }
-        } catch {
-          clearInterval(pollInterval);
-          setJobStatus('error');
-          setJobError('Connection lost while monitoring singing conversion.');
-        }
-      }, 4000);
-
-      setTimeout(() => {
-        clearInterval(pollInterval);
-        if (jobStatus === 'processing') {
-          setJobStatus('error');
-          setJobError('Conversion timed out after 10 minutes.');
-        }
-      }, 600000);
-    } catch (err) {
-      if (err?.status === 503 && err.message?.toLowerCase().includes('quota')) {
-        setJobStatus('quota_exhausted');
-        setJobError('Free ZeroGPU quota exhausted. Daily allowance (~5 min) has been reached.');
-      } else {
-        setJobStatus('error');
-        setJobError(err.message || 'Failed to submit singing conversion.');
+    if (peak > 0.99) {
+      for (let c = 0; c < rendered.numberOfChannels; c += 1) {
+        const d = rendered.getChannelData(c);
+        for (let i = 0; i < d.length; i += 1) d[i] = (d[i] / peak) * 0.97;
       }
     }
+    return encodeStereoWav(rendered);
+  } finally {
+    decoder.close().catch(() => {});
+  }
+}
+
+export default function SingingStudioView({
+  voices,
+  singingStyles,
+  initialLyrics,
+  llmAvailable,
+  llmModels = [],
+  llmOptions,
+  onChangeLlmOptions,
+  onGenerated,
+}) {
+  const styles = singingStyles?.length ? singingStyles : FALLBACK_STYLES;
+  const [lyrics, setLyrics] = useState(initialLyrics || SAMPLE_LYRICS);
+  const [style, setStyle] = useState('joyful');
+  const [customStyle, setCustomStyle] = useState('');
+  const [voiceId, setVoiceId] = useState(voices[0]?.id || '');
+  const [language, setLanguage] = useState('auto');
+  const [speed, setSpeed] = useState(1);
+  const [versePause, setVersePause] = useState(0.6);
+  const [delivery, setDelivery] = useState('CREATIVE');
+  const [format, setFormat] = useState('wav');
+  const [captions, setCaptions] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const [track, setTrack] = useState(null);
+  const [extracting, setExtracting] = useState(false);
+  const [brief, setBrief] = useState('');
+  const [writing, setWriting] = useState(false);
+  const [aiReasoning, setAiReasoning] = useState(null);
+  const abortRef = useRef(null);
+  const songRef = useRef(null);
+  const musicRef = useRef(null);
+
+  // Mixer
+  const [music, setMusic] = useState(null);
+  const [vocalGain, setVocalGain] = useState(1);
+  const [musicGain, setMusicGain] = useState(0.55);
+  const [offset, setOffset] = useState(0);
+  const [mixing, setMixing] = useState(false);
+  const [mixBlob, setMixBlob] = useState(null);
+  const mixUrl = useMemo(() => (mixBlob ? URL.createObjectURL(mixBlob) : null), [mixBlob]);
+  useEffect(() => () => mixUrl && URL.revokeObjectURL(mixUrl), [mixUrl]);
+
+  useEffect(() => {
+    if (initialLyrics) setLyrics(initialLyrics);
+  }, [initialLyrics]);
+  useEffect(() => {
+    if (!voiceId && voices[0]) setVoiceId(voices[0].id);
+  }, [voices, voiceId]);
+
+  const lyricsFromSong = async (file) => {
+    if (!file) return;
+    if (file.size > 4 * 1024 * 1024) return setError('Upload a song file under 4 MB (an MP3 clip of up to ~4 minutes).');
+    setExtracting(true);
+    setError(null);
+    try {
+      const res = await transcribeAudio(file, { language: 'auto' });
+      if (!res.transcript) throw new Error('No sung or spoken words were detected in that file.');
+      // Break the transcript into short lines for singing.
+      const lines = res.transcript.replace(/([.!?])\s+/g, '$1\n').split('\n').map((l) => l.trim()).filter(Boolean);
+      setLyrics(lines.join('\n'));
+    } catch (err) {
+      setError(err?.message || 'Could not get lyrics from that song.');
+    } finally {
+      setExtracting(false);
+    }
   };
 
-  const isProcessing = jobStatus === 'pending' || jobStatus === 'processing';
-  const canConvert = sourceFile && referenceFile && allRightsConfirmed && !isProcessing;
+  const writeLyrics = async () => {
+    setWriting(true);
+    setError(null);
+    setAiReasoning(null);
+    try {
+      const res = await writeScript({ brief, format: 'lyrics', length_words: 120, language, model: llmOptions.model, reasoning_effort: llmOptions.reasoningEffort });
+      setLyrics(res.script || '');
+      setAiReasoning(res.reasoning ? { text: res.reasoning, usage: res.usage } : null);
+    } catch (err) {
+      setError(err?.message || 'AI writing failed.');
+    } finally {
+      setWriting(false);
+    }
+  };
+
+  const generate = async () => {
+    setError(null);
+    setMixBlob(null);
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setBusy(true);
+    try {
+      const res = await generateSinging(
+        {
+          lyrics,
+          style,
+          custom_style: customStyle || null,
+          voice_id: voiceId,
+          language_code: language,
+          speed,
+          verse_pause: versePause,
+          delivery_mode: delivery,
+          audio_format: format,
+          captions,
+        },
+        controller.signal,
+      );
+      setTrack(res.generation);
+      onGenerated?.(res.generation);
+    } catch (err) {
+      if (err?.name !== 'AbortError') setError(err?.message || 'Singing generation failed.');
+    } finally {
+      setBusy(false);
+      abortRef.current = null;
+    }
+  };
+
+  const mix = async () => {
+    if (!track || !music) return;
+    setMixing(true);
+    setError(null);
+    try {
+      setMixBlob(await mixTracks(track.audio_url, music, { vocalGain, musicGain, offset }));
+    } catch (err) {
+      setError(err?.message || 'Could not mix these tracks. Try an MP3 or WAV instrumental.');
+    } finally {
+      setMixing(false);
+    }
+  };
 
   return (
-    <div className="space-y-6">
-      {/* Hidden File Inputs */}
-      <input
-        ref={sourceInputRef}
-        type="file"
-        accept="audio/*"
-        className="hidden"
-        onChange={(e) => validateAndSetAudio(e.target.files?.[0], setSourceFile, setSourceError)}
+    <div className="space-y-6 vx-animate-appear">
+      <PageHeader
+        title="Singing"
+        accent="Studio"
+        subtitle="Any VOXIRA voice — including your clones and designed voices — sings your lyrics in the style you choose"
       />
-      <input
-        ref={refInputRef}
-        type="file"
-        accept="audio/*"
-        className="hidden"
-        onChange={(e) => validateAndSetAudio(e.target.files?.[0], setReferenceFile, setReferenceError)}
-      />
+      <ErrorBanner message={error} onDismiss={() => setError(null)} />
 
-      {/* ── HEADER & DAW TRANSPORT BAR ─────────────────────── */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="vx-badge vx-badge-amber">DAW Timeline Workstation</span>
-            <span className="vx-badge vx-badge-lime">Neural Timbre Engine • 100% Free & Unlimited</span>
-          </div>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold mt-1" style={{ color: 'var(--color-text-primary)' }}>
-            Singing Voice <span className="vx-gradient-amber">Studio</span>
-          </h1>
-        </div>
-
-        {/* Master Transport Console */}
-        <div
-          className="flex items-center gap-3 rounded-2xl px-4 py-2"
-          style={{
-            background: 'var(--color-surface)',
-            border: '1px solid var(--color-border)',
-            boxShadow: 'var(--shadow-card)',
-          }}
-        >
-          <div className="font-mono text-xs font-bold" style={{ color: 'var(--color-text-muted)' }}>
-            128 BPM • 4/4
-          </div>
-          <div className="h-4 w-px bg-[var(--color-border)]" />
-          <div className="font-mono text-xs font-bold text-[#00E5C3]">
-            00:00:00.00
-          </div>
-        </div>
-      </div>
-
-      {/* ── MULTI-TRACK TIMELINE WORKSTATION ───────────────── */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Main Multi-Track Stack (8 Cols) */}
-        <div className="lg:col-span-8 space-y-4">
-          {/* Track 1: Source Singing Vocal */}
-          <TimelineTrackLane
-            trackNum="01"
-            name="Source Vocal Track (Singing / Stem)"
-            type="Stereo • 44.1kHz • Lead Melody"
-            color="#FF8A3D"
-            file={sourceFile}
-            onUpload={() => sourceInputRef.current?.click()}
-            error={sourceError}
-          />
-
-          {/* Track 2: Target Voice Timbre */}
-          <TimelineTrackLane
-            trackNum="02"
-            name="Target Voice Timbre (Reference)"
-            type="Mono • 16-bit • Acoustic Signature"
-            color="#00E5C3"
-            file={referenceFile}
-            onUpload={() => refInputRef.current?.click()}
-            error={referenceError}
-          />
-
-          {/* Track 3: Master Output Bus */}
-          <TimelineTrackLane
-            trackNum="03"
-            name="Master Output Bus (Converted Voice)"
-            type="Neural Timbre Converted • Master Vocal Take"
-            color="#C5F36A"
-            file={null}
-            outputUrl={outputUrl}
-            isOutput={true}
-          />
-        </div>
-
-        {/* Mixer Rack & Legal Attestation (4 Cols) */}
-        <div className="lg:col-span-4 space-y-4">
-          {/* DSP Mixer Rack */}
-          <div className="vx-card p-4 space-y-4">
-            <div className="flex items-center justify-between pb-2" style={{ borderBottom: '1px solid var(--color-border)' }}>
-              <div className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--color-text-primary)' }}>
-                DSP Conversion Rack
-              </div>
-              <Sliders className="h-4 w-4 text-[#FF8A3D]" />
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-5">
+        <div className="space-y-5 xl:col-span-3">
+          <div className="vx-card p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-display text-sm font-semibold">
+                <Music className="mr-1.5 inline h-4 w-4" aria-hidden="true" /> Lyrics
+              </h2>
+              <button type="button" onClick={() => songRef.current?.click()} disabled={extracting} className="vx-btn-ghost text-xs">
+                {extracting ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <FileAudio className="h-3.5 w-3.5" aria-hidden="true" />}
+                Get lyrics from a song
+              </button>
+              <input
+                ref={songRef}
+                type="file"
+                accept="audio/*,video/mp4,.m4a"
+                className="hidden"
+                onChange={(e) => {
+                  lyricsFromSong(e.target.files?.[0]);
+                  e.target.value = '';
+                }}
+              />
             </div>
-
-            <div className="space-y-3">
-              <div>
-                <div className="flex justify-between text-xs mb-1">
-                  <span className="font-medium" style={{ color: 'var(--color-text-secondary)' }}>Pitch Semitones</span>
-                  <span className="font-mono font-bold text-[#00E5C3]">{pitchShift > 0 ? `+${pitchShift}` : pitchShift} st</span>
-                </div>
-                <input
-                  type="range"
-                  min={-12}
-                  max={12}
-                  value={pitchShift}
-                  onChange={(e) => setPitchShift(Number(e.target.value))}
-                  className="studio-range w-full h-1"
-                />
-              </div>
-
-              <div>
-                <div className="flex justify-between text-xs mb-1">
-                  <span className="font-medium" style={{ color: 'var(--color-text-secondary)' }}>Timbre Preservation</span>
-                  <span className="font-mono font-bold text-[#FF8A3D]">{vocalTimbreBlend}%</span>
-                </div>
-                <input
-                  type="range"
-                  min={50}
-                  max={100}
-                  value={vocalTimbreBlend}
-                  onChange={(e) => setVocalTimbreBlend(Number(e.target.value))}
-                  className="studio-range w-full h-1"
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* Legal Rights Attestation Card */}
-          <div className="vx-card p-4 space-y-3">
-            <div className="text-xs font-bold uppercase tracking-wider text-[#FF8A3D]">
-              Music Rights & Authorization
-            </div>
-            <p className="text-[11px] leading-relaxed" style={{ color: 'var(--color-text-muted)' }}>
-              You must confirm authorized ownership or licenses for all aspects of this conversion.
-            </p>
-
-            <div className="space-y-2">
-              {[
-                { key: 'composition', label: 'Musical composition and melody rights' },
-                { key: 'lyrics', label: 'Lyrical content and phrasing rights' },
-                { key: 'recording', label: 'Original sound recording and vocal take' },
-                { key: 'targetVoice', label: 'Explicit target voice authorization' },
-              ].map(({ key, label }) => (
-                <label key={key} className="flex items-start gap-2 cursor-pointer">
+            {llmAvailable && (
+              <div className="space-y-2 rounded-xl p-3" style={{ background: 'var(--color-surface-2)', border: '1px solid var(--color-border)' }}>
+                <div className="flex gap-2">
                   <input
-                    type="checkbox"
-                    checked={rightsChecked[key]}
-                    onChange={(e) => setRightsChecked({ ...rightsChecked, [key]: e.target.checked })}
-                    className="mt-0.5 h-3.5 w-3.5 rounded cursor-pointer accent-[#FF8A3D]"
+                    value={brief}
+                    onChange={(e) => setBrief(e.target.value.slice(0, 1000))}
+                    placeholder="Write lyrics with AI: e.g. a happy birthday song for my sister Priya"
+                    className="vx-input flex-1 text-sm"
                   />
-                  <span className="text-[11px]" style={{ color: 'var(--color-text-secondary)' }}>
-                    {label}
-                  </span>
-                </label>
+                  <button type="button" onClick={writeLyrics} disabled={writing || !brief.trim()} className="vx-btn-secondary text-xs">
+                    {writing ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <Wand2 className="h-3.5 w-3.5" aria-hidden="true" />}
+                    Write
+                  </button>
+                </div>
+                <LlmControls
+                  models={llmModels}
+                  model={llmOptions.model}
+                  onChangeModel={(model) => onChangeLlmOptions({ ...llmOptions, model })}
+                  effort={llmOptions.reasoningEffort}
+                  onChangeEffort={(reasoningEffort) => onChangeLlmOptions({ ...llmOptions, reasoningEffort })}
+                />
+                <ReasoningPanel reasoning={aiReasoning?.text} usage={aiReasoning?.usage} />
+              </div>
+            )}
+            <textarea
+              value={lyrics}
+              onChange={(e) => setLyrics(e.target.value.slice(0, 5000))}
+              rows={10}
+              className="vx-textarea text-sm"
+              placeholder="One line per phrase. Leave a blank line between verses."
+              aria-label="Lyrics"
+            />
+            <div className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
+              {lyrics.length.toLocaleString()} / 5,000 chars · blank lines become verse breaks
+            </div>
+          </div>
+
+          <div className="vx-card p-5 space-y-3">
+            <h2 className="font-display text-sm font-semibold">Vocal style</h2>
+            <div className="flex flex-wrap gap-1.5">
+              {styles.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  title={s.direction}
+                  onClick={() => {
+                    setStyle(s.id);
+                    setCustomStyle('');
+                  }}
+                  className="rounded-lg px-3 py-1.5 text-xs font-medium capitalize"
+                  style={chip(!customStyle && style === s.id)}
+                >
+                  {s.id}
+                </button>
               ))}
             </div>
-
-            {allRightsConfirmed && (
-              <div className="flex items-center gap-1.5 text-xs font-bold text-[#C5F36A] pt-1">
-                <CheckCircle2 className="h-4 w-4" />
-                <span>All 4 Rights Confirmed</span>
-              </div>
-            )}
+            <input
+              value={customStyle}
+              onChange={(e) => setCustomStyle(e.target.value.slice(0, 160))}
+              placeholder="…or describe your own: e.g. sing like a 1950s jazz crooner with a smoky voice"
+              className="vx-input w-full text-sm"
+            />
           </div>
 
-          {/* Action Trigger Card */}
-          <div className="vx-card p-4 space-y-3">
-            {jobStatus && (
-              <div
-                className="p-3.5 rounded-xl text-xs space-y-2"
-                style={{
-                  background: 'var(--color-surface-2)',
-                  border: `1px solid ${jobStatus === 'completed' ? 'var(--color-acid-lime)' : 'var(--color-electric-amber)'}`,
-                }}
-              >
-                <div className="flex items-center gap-2 font-bold">
-                  {isProcessing && <Loader2 className="h-4 w-4 animate-spin text-[#FF8A3D]" />}
-                  {jobStatus === 'completed' && <CheckCircle2 className="h-4 w-4 text-[#C5F36A]" />}
-                  <span style={{ color: jobStatus === 'completed' ? 'var(--color-acid-lime)' : 'var(--color-electric-amber)' }}>
-                    {jobStatus === 'pending' && 'Processing Audio Conversion...'}
-                    {jobStatus === 'processing' && 'Neural timbre engine converting singing vocal...'}
-                    {jobStatus === 'completed' && 'Singing conversion completed!'}
-                    {jobStatus === 'error' && 'Conversion failed'}
-                  </span>
-                </div>
-                {jobError && <p className="text-[11px] text-[#FF5A5F]">{jobError}</p>}
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={handleConvert}
-              disabled={!canConvert}
-              className="vx-btn-amber w-full justify-center text-sm font-bold shadow-lg"
-              style={{
-                padding: '0.75rem',
-                opacity: !canConvert ? 0.45 : 1,
-              }}
-            >
-              {isProcessing ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  <span>Converting Vocal...</span>
-                </>
-              ) : (
-                <>
-                  <Zap className="h-4 w-4 fill-current" />
-                  <span>Convert Singing Voice</span>
-                </>
+          {/* Backing track mixer */}
+          <div className="vx-card p-5 space-y-4">
+            <h2 className="font-display text-sm font-semibold">
+              <Sliders className="mr-1.5 inline h-4 w-4" aria-hidden="true" /> Backing track mixer
+            </h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" onClick={() => musicRef.current?.click()} className="vx-btn-secondary text-xs">
+                <Upload className="h-3.5 w-3.5" aria-hidden="true" /> {music ? 'Change instrumental' : 'Add instrumental'}
+              </button>
+              {music && (
+                <span className="truncate text-xs" style={{ color: 'var(--color-text-muted)' }}>
+                  <Disc className="mr-1 inline h-3.5 w-3.5" aria-hidden="true" />
+                  {music.name}
+                </span>
               )}
-            </button>
-            <p className="text-[10px] text-center" style={{ color: 'var(--color-text-muted)' }}>
-              VOXIRA Neural Timbre Engine • 100% Free & Unlimited Local Studio Processing
+              <input
+                ref={musicRef}
+                type="file"
+                accept="audio/*"
+                className="hidden"
+                onChange={(e) => {
+                  setMusic(e.target.files?.[0] || null);
+                  setMixBlob(null);
+                  e.target.value = '';
+                }}
+              />
+            </div>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <Field label={`Vocal ${Math.round(vocalGain * 100)}%`}>
+                <input type="range" min={0} max={1.5} step={0.05} value={vocalGain} onChange={(e) => setVocalGain(Number(e.target.value))} className="studio-range h-1 w-full" />
+              </Field>
+              <Field label={`Music ${Math.round(musicGain * 100)}%`}>
+                <input type="range" min={0} max={1.5} step={0.05} value={musicGain} onChange={(e) => setMusicGain(Number(e.target.value))} className="studio-range h-1 w-full" />
+              </Field>
+              <Field label={`Vocal starts at ${offset.toFixed(1)}s`}>
+                <input type="range" min={0} max={30} step={0.1} value={offset} onChange={(e) => setOffset(Number(e.target.value))} className="studio-range h-1 w-full" />
+              </Field>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button type="button" onClick={mix} disabled={!track || !music || mixing} className="vx-btn-primary text-xs">
+                {mixing ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <Play className="h-3.5 w-3.5" aria-hidden="true" />}
+                Mix vocal + music
+              </button>
+              {mixUrl && (
+                <a href={mixUrl} download={`voxira_song_${track?.id || 'mix'}.wav`} className="vx-btn-secondary text-xs">
+                  <Download className="h-3.5 w-3.5" aria-hidden="true" /> Download mix (WAV)
+                </a>
+              )}
+            </div>
+            {mixUrl && <audio controls src={mixUrl} className="w-full" />}
+            <p className="flex gap-1.5 text-[11px]" style={{ color: 'var(--color-text-muted)' }}>
+              <Info className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
+              VOXIRA invents its own melody and tempo — it cannot follow an existing song's tune. Use the offset and volume to line the vocal up with
+              your instrumental. Mixing happens in your browser; nothing is uploaded.
             </p>
           </div>
+        </div>
+
+        <div className="space-y-5 xl:col-span-2">
+          <div className="vx-card p-5 space-y-4">
+            <Field label="Singer (voice)">
+              <VoiceSelect voices={voices} value={voiceId} onChange={setVoiceId} />
+            </Field>
+            <Field label="Language">
+              <LanguageSelect value={language} onChange={setLanguage} />
+            </Field>
+            <Field label="Delivery">
+              <Segmented value={delivery} onChange={setDelivery} options={DELIVERY_OPTIONS} ariaLabel="Delivery mode" />
+            </Field>
+            <Field label={`Tempo — ${speed.toFixed(2)}x`}>
+              <input type="range" min={0.5} max={1.5} step={0.05} value={speed} onChange={(e) => setSpeed(Number(e.target.value))} className="studio-range h-1 w-full" />
+            </Field>
+            <Field label={`Pause between verses — ${versePause.toFixed(1)}s`}>
+              <input type="range" min={0} max={3} step={0.1} value={versePause} onChange={(e) => setVersePause(Number(e.target.value))} className="studio-range h-1 w-full" />
+            </Field>
+            <Field label="Format">
+              <Segmented value={format} onChange={setFormat} options={[{ value: 'wav', label: 'WAV' }, { value: 'mp3', label: 'MP3' }]} ariaLabel="Audio format" />
+            </Field>
+            <Toggle checked={captions} onChange={setCaptions} label="Karaoke captions" description="Highlight each word as it is sung" />
+            {!busy ? (
+              <button type="button" onClick={generate} disabled={!voiceId || !lyrics.trim()} className="vx-btn-primary w-full justify-center">
+                <Zap className="h-4 w-4" aria-hidden="true" /> Sing it
+              </button>
+            ) : (
+              <button type="button" onClick={() => abortRef.current?.abort()} className="vx-btn-secondary w-full justify-center" style={{ color: 'var(--color-danger)' }}>
+                <Square className="h-4 w-4" aria-hidden="true" /> Cancel
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              </button>
+            )}
+            <p className="flex gap-1.5 text-[11px]" style={{ color: 'var(--color-text-muted)' }}>
+              <Music2 className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
+              Singing is an AI vocal style, so results vary between takes — generate a few and keep your favourite.
+            </p>
+          </div>
+          <AudioPlayer track={track} />
         </div>
       </div>
     </div>

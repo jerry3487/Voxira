@@ -6,8 +6,6 @@ coverage/
 *.log
 .env*
 !.env.example
-.venv/
-__pycache__/
-*.pyc
-data/audio_outputs/
-data/temp/
+.vercel/
+# Local development storage (audio, voice previews). Production uses Vercel Blob.
+data/

@@ -12,6 +12,10 @@ import {
   Zap,
   AudioLines,
   ChevronDown,
+  Tags,
+  Wand2,
+  Brain,
+  Download,
 } from 'lucide-react';
 import {
   MAX_TEXT_LENGTH,
@@ -21,8 +25,10 @@ import {
   splitTextPreviewChunks,
   validateTtsInput,
 } from '../lib/textMetrics.js';
-import { enhanceText, extractDocumentText } from '../lib/api.js';
+import { captionsDownloadUrl, enhanceText, extractDocumentText, writeScript } from '../lib/api.js';
 import AudioPlayer from './AudioPlayer.jsx';
+import TagPalette from './TagPalette.jsx';
+import { DELIVERY_OPTIONS, Field, LlmControls, ReasoningPanel, Segmented, Toggle, VoiceSelect } from './ui.jsx';
 
 const ENHANCEMENT_MODES = [
   'Original Text',
@@ -32,7 +38,40 @@ const ENHANCEMENT_MODES = [
   'Educational Explanation',
   'News Reading',
   'Podcast Script',
+  'Expressive Voice Direction',
 ];
+
+const SCRIPT_FORMATS = [
+  ['narration', 'Narration'],
+  ['podcast', 'Podcast'],
+  ['story', 'Story'],
+  ['ad', 'Advert'],
+  ['explainer', 'Explainer'],
+  ['lyrics', 'Song lyrics'],
+];
+
+// VOXIRA Studio speaks 470+ languages with any voice; these are the best-supported ones.
+const COMMON_LANGUAGES = [
+  'en-US', 'en-GB', 'hi-IN', 'ta-IN', 'te-IN', 'ml-IN', 'kn-IN', 'bn-IN', 'es-ES', 'fr-FR',
+  'de-DE', 'it-IT', 'pt-BR', 'nl-NL', 'pl-PL', 'ru-RU', 'ar-SA', 'he-IL', 'ja-JP', 'ko-KR', 'zh-CN',
+];
+
+const languageNames = (() => {
+  try {
+    return new Intl.DisplayNames(['en'], { type: 'language' });
+  } catch {
+    return null;
+  }
+})();
+
+function languageLabel(code) {
+  if (!code || code === 'auto') return 'Multilingual';
+  try {
+    return languageNames?.of(code) || code;
+  } catch {
+    return code;
+  }
+}
 
 /* ── Control panel row ───────────────────────────────────── */
 function ControlRow({ label, children }) {
@@ -115,9 +154,9 @@ export default function WorkspaceView({
   text,
   onChangeText,
   voices,
-  capabilities,
-  selectedEngine,
-  onChangeEngine,
+  models = [],
+  selectedModel,
+  onChangeModel,
   selectedVoiceId,
   onChangeVoiceId,
   selectedLanguage,
@@ -132,15 +171,34 @@ export default function WorkspaceView({
   onChangeMp3Quality,
   enhancementMode,
   onChangeEnhancementMode,
-  ollamaStatus,
+  llmAvailable,
   activeJob,
   onGenerate,
   onStopGeneration,
   currentTrack,
   workspaceError,
   onClearError,
+  ttsOptions,
+  onChangeTtsOptions,
+  llmModels = [],
+  llmOptions,
+  onChangeLlmOptions,
+  initialBrief = '',
 }) {
   const fileInputRef = useRef(null);
+  const textareaRef = useRef(null);
+  const [showTags, setShowTags] = useState(false);
+  // A brief handed over from the dashboard prompt opens the AI writer prefilled.
+  const [showWriter, setShowWriter] = useState(!!initialBrief);
+  const [brief, setBrief] = useState(initialBrief);
+  const [scriptFormat, setScriptFormat] = useState('narration');
+  const [scriptWords, setScriptWords] = useState(200);
+  const [expressiveScript, setExpressiveScript] = useState(false);
+  const [webSearch, setWebSearch] = useState(false);
+  const [writing, setWriting] = useState(false);
+  const [aiReasoning, setAiReasoning] = useState(null);
+  const setTts = (patch) => onChangeTtsOptions({ ...ttsOptions, ...patch });
+  const setLlm = (patch) => onChangeLlmOptions({ ...llmOptions, ...patch });
 
   const [originalBeforeEnhance, setOriginalBeforeEnhance] = useState(null);
   const [enhancing, setEnhancing]       = useState(false);
@@ -149,41 +207,17 @@ export default function WorkspaceView({
   const [localError, setLocalError]     = useState(null);
   const [showAdvanced, setShowAdvanced] = useState(false);
 
-  const engineVoices = useMemo(() => {
-    const byEngine = voices.filter((v) => v.engine === selectedEngine);
-    if (!selectedLanguage || selectedLanguage === 'auto') return byEngine;
-    const byLang = byEngine.filter((v) => v.language_code === selectedLanguage);
-    return byLang.length > 0 ? byLang : byEngine;
-  }, [voices, selectedEngine, selectedLanguage]);
-
+  // Any VOXIRA voice can speak any supported language; the picker lists voices
+  // native to the chosen language first.
   const availableLanguages = useMemo(() => {
-    const map = new Map();
+    const codes = new Set(COMMON_LANGUAGES);
     for (const v of voices) {
-      if (!map.has(v.language_code)) map.set(v.language_code, v.language);
+      if (v.language_code && v.language_code !== 'auto') codes.add(v.language_code);
     }
-    return Array.from(map.entries())
-      .map(([code, label]) => ({ code, label }))
+    return Array.from(codes)
+      .map((code) => ({ code, label: languageLabel(code) }))
       .sort((a, b) => a.label.localeCompare(b.label));
   }, [voices]);
-
-  const handleLanguageChange = (langCode) => {
-    onChangeLanguage(langCode);
-    if (langCode === 'auto') return;
-    const currentMatches = voices.filter(
-      (v) => v.engine === selectedEngine && v.language_code === langCode
-    );
-    if (currentMatches.length > 0) {
-      if (!currentMatches.some((v) => v.id === selectedVoiceId)) {
-        onChangeVoiceId(currentMatches[0].id);
-      }
-      return;
-    }
-    const anyMatches = voices.filter((v) => v.language_code === langCode);
-    if (anyMatches.length > 0) {
-      onChangeEngine(anyMatches[0].engine);
-      onChangeVoiceId(anyMatches[0].id);
-    }
-  };
 
   const wordCount  = countWords(text);
   const charCount  = text.length;
@@ -191,23 +225,57 @@ export default function WorkspaceView({
   const validation = validateTtsInput(text);
 
   const selectedVoice = voices.find((v) => v.id === selectedVoiceId);
-  const engines = [...new Set(voices.map((v) => v.engine))];
+  const selectedModelInfo = models.find((m) => m.id === selectedModel);
   const isGenerating = activeJob?.status === 'queued' || activeJob?.status === 'processing';
+  const isTts2 = selectedModel === 'inworld-tts-2';
 
   const handleGenerate = () => {
     setLocalError(null);
     if (!validation.valid) { setLocalError(validation.error); return; }
     onGenerate({
       text,
-      engine: selectedEngine,
+      model: selectedModel,
       voice_id: selectedVoiceId,
-      language: selectedLanguage,
+      language_code: selectedLanguage,
       speed,
       paragraph_pause: paragraphPause,
       audio_format: audioFormat,
       mp3_quality: audioFormat === 'mp3' ? mp3Quality : undefined,
       enhancement_mode: enhancementMode,
+      delivery_mode: isTts2 ? ttsOptions.deliveryMode : undefined,
+      reasoning: isTts2 && ttsOptions.reasoning,
+      reasoning_context: isTts2 && ttsOptions.reasoning ? ttsOptions.reasoningContext : undefined,
+      captions: ttsOptions.captions,
+      enhance_audio: ttsOptions.denoise,
+      text_normalization: ttsOptions.normalization,
     });
+  };
+
+  const handleWriteScript = async () => {
+    if (!brief.trim()) return;
+    setWriting(true);
+    setLocalError(null);
+    setAiReasoning(null);
+    try {
+      const res = await writeScript({
+        brief,
+        format: scriptFormat,
+        length_words: scriptWords,
+        language: selectedLanguage,
+        expressive: expressiveScript,
+        web_search: webSearch,
+        model: llmOptions.model,
+        reasoning_effort: llmOptions.reasoningEffort,
+      });
+      setOriginalBeforeEnhance(text);
+      onChangeText((res.script || '').slice(0, MAX_TEXT_LENGTH));
+      setAiReasoning(res.reasoning ? { text: res.reasoning, usage: res.usage } : null);
+      setEnhanceNotice(`Written by ${res.model_used || 'VOXIRA AI'}`);
+    } catch (err) {
+      setLocalError(err?.message || 'AI writing failed.');
+    } finally {
+      setWriting(false);
+    }
   };
 
   const handleEnhance = async () => {
@@ -216,9 +284,11 @@ export default function WorkspaceView({
     setEnhanceNotice(null);
     try {
       setOriginalBeforeEnhance(text);
-      const res = await enhanceText(text, enhancementMode);
+      setAiReasoning(null);
+      const res = await enhanceText(text, enhancementMode, { model: llmOptions.model, reasoning_effort: llmOptions.reasoningEffort });
       onChangeText(res.enhanced_text || text);
-      setEnhanceNotice(`Enhanced using ${enhancementMode}`);
+      setAiReasoning(res.reasoning ? { text: res.reasoning, usage: res.usage } : null);
+      setEnhanceNotice(`${enhancementMode} · ${res.model_used || 'VOXIRA AI'}`);
     } catch (err) {
       setLocalError(err?.message || 'Enhancement failed.');
       setOriginalBeforeEnhance(null);
@@ -270,7 +340,7 @@ export default function WorkspaceView({
           <span className="vx-gradient-text">Studio</span>
         </h1>
         <p className="mt-1 text-sm" style={{ color: 'var(--color-text-secondary)' }}>
-          Professional speech synthesis powered by local open-source AI models
+          VOXIRA AI voices with reasoning, delivery direction, emotion tags and captions
         </p>
       </div>
 
@@ -305,7 +375,26 @@ export default function WorkspaceView({
               <h2 className="font-display text-sm font-semibold" style={{ color: 'var(--color-text-primary)' }}>
                 Script Editor
               </h2>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowWriter((v) => !v)}
+                  className="vx-btn-ghost text-xs"
+                  style={showWriter ? { color: 'var(--color-accent)' } : {}}
+                  disabled={!llmAvailable}
+                >
+                  <Wand2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  Write with AI
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowTags((v) => !v)}
+                  className="vx-btn-ghost text-xs"
+                  style={showTags ? { color: 'var(--color-accent)' } : {}}
+                >
+                  <Tags className="h-3.5 w-3.5" aria-hidden="true" />
+                  Tags
+                </button>
                 <button
                   type="button"
                   onClick={handlePaste}
@@ -349,7 +438,54 @@ export default function WorkspaceView({
               </div>
             </div>
 
+            {showWriter && (
+              <div className="mb-3 space-y-3 rounded-xl p-3 vx-animate-appear" style={{ background: 'var(--color-surface-2)', border: '1px solid var(--color-border)' }}>
+                <textarea
+                  value={brief}
+                  onChange={(e) => setBrief(e.target.value.slice(0, 4000))}
+                  rows={2}
+                  placeholder="What should the script be about? e.g. A 30-second warm welcome for our yoga studio's new members"
+                  className="vx-textarea text-sm"
+                  aria-label="Script brief"
+                />
+                <div className="grid gap-2 sm:grid-cols-3">
+                  <select value={scriptFormat} onChange={(e) => setScriptFormat(e.target.value)} className="vx-select text-xs" aria-label="Script format">
+                    {SCRIPT_FORMATS.map(([v, l]) => (
+                      <option key={v} value={v}>{l}</option>
+                    ))}
+                  </select>
+                  <select value={scriptWords} onChange={(e) => setScriptWords(Number(e.target.value))} className="vx-select text-xs" aria-label="Script length">
+                    {[60, 120, 200, 400, 800, 1500].map((n) => (
+                      <option key={n} value={n}>~{n} words</option>
+                    ))}
+                  </select>
+                  <button type="button" onClick={handleWriteScript} disabled={writing || !brief.trim()} className="vx-btn-primary justify-center text-xs">
+                    {writing ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <Wand2 className="h-3.5 w-3.5" aria-hidden="true" />}
+                    {writing ? 'Writing…' : 'Write script'}
+                  </button>
+                </div>
+                <LlmControls
+                  models={llmModels}
+                  model={llmOptions.model}
+                  onChangeModel={(model) => setLlm({ model })}
+                  effort={llmOptions.reasoningEffort}
+                  onChangeEffort={(reasoningEffort) => setLlm({ reasoningEffort })}
+                />
+                <div className="flex flex-wrap gap-x-6 gap-y-2">
+                  <Toggle checked={expressiveScript} onChange={setExpressiveScript} label="Add emotion tags" description="Writes delivery tags like [whisper] into the script" />
+                  <Toggle checked={webSearch} onChange={setWebSearch} label="Search the web" description="Ground facts in fresh web results" />
+                </div>
+              </div>
+            )}
+
+            {showTags && (
+              <div className="mb-3 vx-animate-appear">
+                <TagPalette textareaRef={textareaRef} value={text} onChange={onChangeText} flash={!isTts2} />
+              </div>
+            )}
+
             <textarea
+              ref={textareaRef}
               value={text}
               onChange={(e) => onChangeText(e.target.value.slice(0, MAX_TEXT_LENGTH))}
               placeholder="Enter your script here… VOXIRA will synthesize it using the selected AI voice."
@@ -384,10 +520,10 @@ export default function WorkspaceView({
                 <button
                   type="button"
                   onClick={handleEnhance}
-                  disabled={enhancing || !ollamaStatus?.available}
+                  disabled={enhancing || !llmAvailable}
                   className="vx-btn-secondary text-xs"
                   style={{ padding: '0.3rem 0.75rem' }}
-                  title={!ollamaStatus?.available ? 'Ollama LLM not connected' : ''}
+                  title={!llmAvailable ? 'The VOXIRA AI engine is not configured yet' : ''}
                 >
                   {enhancing ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
@@ -413,32 +549,42 @@ export default function WorkspaceView({
                 </span>
               )}
             </div>
+            {enhancementMode !== 'Original Text' && !showWriter && (
+              <div className="mt-2">
+                <LlmControls
+                  models={llmModels}
+                  model={llmOptions.model}
+                  onChangeModel={(model) => setLlm({ model })}
+                  effort={llmOptions.reasoningEffort}
+                  onChangeEffort={(reasoningEffort) => setLlm({ reasoningEffort })}
+                />
+              </div>
+            )}
+            {aiReasoning && (
+              <div className="mt-2">
+                <ReasoningPanel reasoning={aiReasoning.text} usage={aiReasoning.usage} />
+              </div>
+            )}
           </div>
 
-          {/* Voice & engine controls */}
+          {/* Voice & model controls */}
           <div className="vx-card p-5 space-y-4">
             <h2 className="font-display text-sm font-semibold" style={{ color: 'var(--color-text-primary)' }}>
               Voice Configuration
             </h2>
 
-            {engines.length > 1 && (
-              <ControlRow label="Engine">
+            {models.length > 0 && (
+              <ControlRow label="Model">
                 <div className="flex gap-2 flex-wrap">
-                  {engines.map((eng) => (
+                  {models.map((m) => (
                     <button
-                      key={eng}
+                      key={m.id}
                       type="button"
-                      onClick={() => {
-                        onChangeEngine(eng);
-                        const match =
-                          voices.find(
-                            (v) => v.engine === eng && v.language_code === selectedLanguage
-                          ) || voices.find((v) => v.engine === eng);
-                        if (match) onChangeVoiceId(match.id);
-                      }}
+                      onClick={() => onChangeModel(m.id)}
+                      title={m.description}
                       className="rounded-lg px-3 py-1.5 text-xs font-medium transition-all duration-150"
                       style={
-                        selectedEngine === eng
+                        selectedModel === m.id
                           ? {
                               background: 'var(--color-accent-glow)',
                               color: 'var(--color-accent)',
@@ -451,13 +597,7 @@ export default function WorkspaceView({
                             }
                       }
                     >
-                      {eng === 'kokoro'
-                        ? 'Kokoro-82M'
-                        : eng === 'piper'
-                        ? 'Piper TTS'
-                        : eng === 'edge'
-                        ? 'Neural Edge'
-                        : eng}
+                      {m.name}
                     </button>
                   ))}
                 </div>
@@ -467,7 +607,7 @@ export default function WorkspaceView({
             <ControlRow label="Language">
               <select
                 value={selectedLanguage}
-                onChange={(e) => handleLanguageChange(e.target.value)}
+                onChange={(e) => onChangeLanguage(e.target.value)}
                 className="vx-select w-full text-sm"
                 aria-label="Select language"
               >
@@ -479,23 +619,59 @@ export default function WorkspaceView({
             </ControlRow>
 
             <ControlRow label="Voice">
-              <select
+              <VoiceSelect
+                voices={voices}
                 value={selectedVoiceId}
-                onChange={(e) => onChangeVoiceId(e.target.value)}
-                className="vx-select w-full text-sm"
-                aria-label="Select voice"
-              >
-                {engineVoices.length === 0 ? (
-                  <option value="">No voices installed — download models in Settings</option>
-                ) : (
-                  engineVoices.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.name} ({v.language}{v.gender ? ` · ${v.gender}` : ''})
-                    </option>
-                  ))
-                )}
-              </select>
+                onChange={onChangeVoiceId}
+                preferLanguage={selectedLanguage}
+                emptyLabel="No voices — the VOXIRA AI engine is not configured"
+              />
             </ControlRow>
+
+            <ControlRow label="Delivery">
+              <Segmented
+                value={ttsOptions.deliveryMode}
+                onChange={(deliveryMode) => setTts({ deliveryMode })}
+                options={DELIVERY_OPTIONS}
+                disabled={!isTts2}
+                ariaLabel="Delivery mode"
+              />
+            </ControlRow>
+
+            <div className="space-y-3 rounded-xl p-3" style={{ background: 'var(--color-surface-2)', border: '1px solid var(--color-border)' }}>
+              <Toggle
+                checked={isTts2 && ttsOptions.reasoning}
+                onChange={(reasoning) => setTts({ reasoning })}
+                disabled={!isTts2}
+                label={
+                  <span className="inline-flex items-center gap-1.5">
+                    <Brain className="h-3.5 w-3.5" aria-hidden="true" /> Reasoning
+                  </span>
+                }
+                description={
+                  isTts2
+                    ? 'VOXIRA reads your text first and writes its own delivery direction (e.g. "say it with quiet relief"). Your own [tags] still win.'
+                    : 'Available on VOXIRA Studio only.'
+                }
+              />
+              {isTts2 && ttsOptions.reasoning && (
+                <Field label="Scene / character" hint={`${(ttsOptions.reasoningContext || '').length}/600`}>
+                  <textarea
+                    value={ttsOptions.reasoningContext || ''}
+                    onChange={(e) => setTts({ reasoningContext: e.target.value.slice(0, 600) })}
+                    rows={2}
+                    placeholder="Optional: e.g. Narrator of a cosy bedtime story for children"
+                    className="vx-textarea text-sm"
+                  />
+                </Field>
+              )}
+              <Toggle
+                checked={ttsOptions.captions}
+                onChange={(captions) => setTts({ captions })}
+                label="Captions"
+                description="Word timings for live captions and SRT / VTT subtitle downloads"
+              />
+            </div>
 
             {/* Advanced */}
             <button
@@ -518,7 +694,7 @@ export default function WorkspaceView({
                   <input
                     type="range"
                     min={0.5}
-                    max={2}
+                    max={1.5}
                     step={0.05}
                     value={speed}
                     onChange={(e) => onChangeSpeed(Number(e.target.value))}
@@ -568,6 +744,26 @@ export default function WorkspaceView({
                   </div>
                 </ControlRow>
 
+                <ControlRow label="Number reading">
+                  <select
+                    value={ttsOptions.normalization}
+                    onChange={(e) => setTts({ normalization: e.target.value })}
+                    className="vx-select w-full text-sm"
+                    aria-label="Text normalization"
+                  >
+                    <option value="auto">Auto</option>
+                    <option value="on">Expand numbers, dates &amp; abbreviations</option>
+                    <option value="off">Read exactly as written (faster)</option>
+                  </select>
+                </ControlRow>
+
+                <Toggle
+                  checked={ttsOptions.denoise}
+                  onChange={(denoise) => setTts({ denoise })}
+                  label="Denoise output"
+                  description="Clean background noise and artifacts from the generated audio"
+                />
+
                 {audioFormat === 'mp3' && (
                   <ControlRow label="MP3 Quality">
                     <select
@@ -576,9 +772,8 @@ export default function WorkspaceView({
                       className="vx-select w-full text-sm"
                       aria-label="MP3 quality"
                     >
-                      <option value="high">High (192 kbps)</option>
-                      <option value="medium">Medium (128 kbps)</option>
-                      <option value="low">Low (64 kbps)</option>
+                      <option value="high">High quality</option>
+                      <option value="standard">Standard (smaller file)</option>
                     </select>
                   </ControlRow>
                 )}
@@ -597,7 +792,7 @@ export default function WorkspaceView({
                   Synthesis Ready
                 </div>
                 <div className="mt-0.5 text-xs" style={{ color: 'var(--color-text-muted)' }}>
-                  {selectedVoice?.name || 'No voice selected'} · {selectedEngine}
+                  {selectedVoice?.name || 'No voice selected'} · {selectedModelInfo?.name || selectedModel}
                 </div>
               </div>
               {validation.valid ? (
@@ -650,6 +845,35 @@ export default function WorkspaceView({
 
           {/* Audio player */}
           <AudioPlayer track={currentTrack} />
+
+          {currentTrack?.reasoning_instructions?.length > 0 && (
+            <div className="vx-card p-4 space-y-2">
+              <div className="flex items-center gap-2 text-xs font-semibold" style={{ color: 'var(--color-text-primary)' }}>
+                <Brain className="h-3.5 w-3.5" aria-hidden="true" /> Delivery chosen by VOXIRA Reasoning
+              </div>
+              <ul className="space-y-1">
+                {currentTrack.reasoning_instructions.map((r) => (
+                  <li key={r} className="font-mono text-[11px]" style={{ color: 'var(--color-text-secondary)' }}>
+                    [{r}]
+                  </li>
+                ))}
+              </ul>
+              <p className="text-[11px]" style={{ color: 'var(--color-text-muted)' }}>
+                Like it? Paste the tag at the start of your script to keep this delivery.
+              </p>
+            </div>
+          )}
+
+          {currentTrack?.has_captions && (
+            <div className="vx-card flex flex-wrap items-center gap-2 p-4 text-xs">
+              <span className="font-semibold" style={{ color: 'var(--color-text-primary)' }}>Subtitles</span>
+              {['srt', 'vtt'].map((f) => (
+                <a key={f} href={captionsDownloadUrl(currentTrack.id, f)} className="vx-btn-secondary text-xs" style={{ padding: '0.3rem 0.7rem' }}>
+                  <Download className="h-3.5 w-3.5" aria-hidden="true" /> .{f}
+                </a>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </div>

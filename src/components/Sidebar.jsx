@@ -15,7 +15,11 @@ import {
   Moon,
   Music,
   Music2,
+  MessagesSquare,
+  Palette,
+  PhoneCall,
   Settings,
+  Subtitles,
   Sun,
   UserRound,
   X,
@@ -25,8 +29,12 @@ import {
 const NAV_ITEMS = [
   { id: 'dashboard',       label: 'Dashboard',       icon: LayoutDashboard },
   { id: 'workspace',       label: 'Text to Speech',  icon: AudioLines },
+  { id: 'dialogue',        label: 'Dialogue Studio', icon: MessagesSquare },
+  { id: 'singing',         label: 'Singing Studio',  icon: Music2 },
+  { id: 'transcribe',      label: 'Speech to Text',  icon: Subtitles },
+  { id: 'voice-chat',      label: 'Live Voice Chat', icon: PhoneCall },
   { id: 'voice-cloning',   label: 'Voice Cloning',   icon: Mic2 },
-  { id: 'singing-studio',  label: 'Singing Studio',  icon: Music2, badge: 'AI' },
+  { id: 'voice-design',    label: 'Voice Design',    icon: Palette },
   { id: 'voices',          label: 'Voice Library',   icon: Library },
   { id: 'history',         label: 'Audio Library',   icon: Headphones },
   { id: 'settings',        label: 'Settings',        icon: Settings },
@@ -45,17 +53,13 @@ export default function Sidebar({
   onLogout,
 }) {
   const handleNavClick = (id) => {
-    if (id === 'help') {
-      onSelectTab('settings');
-    } else {
-      onSelectTab(id);
-    }
+    onSelectTab(id);
     if (mobileOpen) onCloseMobile();
   };
 
   const navContent = (
     <div
-      className="flex h-full flex-col justify-between p-4"
+      className="flex min-h-full flex-col justify-between gap-4 p-4"
       style={{
         background: 'var(--sidebar-bg)',
         borderRight: '1px solid var(--sidebar-border)',
@@ -63,7 +67,7 @@ export default function Sidebar({
     >
       {/* Brand Header */}
       <div>
-        <div className="flex items-center justify-between px-2 pt-2 pb-6">
+        <div className="flex items-center justify-between px-2 pt-2 pb-4">
           <div className="flex items-center gap-3">
             <div
               className="relative flex h-10 w-10 items-center justify-center rounded-xl"
@@ -123,7 +127,7 @@ export default function Sidebar({
                 type="button"
                 onClick={() => handleNavClick(item.id)}
                 aria-current={isSelected ? 'page' : undefined}
-                className="relative flex w-full items-center gap-3.5 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition-all duration-200"
+                className="relative flex w-full items-center gap-3.5 rounded-xl px-3.5 py-2 text-sm font-semibold transition-all duration-200"
                 style={
                   isSelected
                     ? theme === 'dark'
@@ -297,7 +301,7 @@ export default function Sidebar({
             onClick={onCloseMobile}
             aria-hidden="true"
           />
-          <aside className="relative z-10 w-64" style={{ minHeight: '100vh' }}>
+          <aside className="relative z-10 h-full w-64 overflow-y-auto" style={{ minHeight: '100vh' }}>
             {navContent}
           </aside>
         </div>

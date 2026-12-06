@@ -66,7 +66,7 @@ export default function AuthView() {
         className="relative z-10 mt-6 text-center text-xs"
         style={{ color: 'var(--color-text-muted)' }}
       >
-        Powered by open-source AI · Zero cloud fees · Your data stays private
+        VOXIRA AI · Studio-quality voices · Voice cloning
       </p>
     </div>
   );

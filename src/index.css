@@ -36,6 +36,10 @@
     --color-accent-3: #B5D957;
 
     --color-accent-glow: rgba(8, 127, 120, 0.16);
+    /* Chart series (validated: CVD-safe on white) */
+    --series-speech: #008C80;
+    --series-dialogue: #D0601F;
+    --series-singing: #6a4ce2;
     --color-amber-glow: rgba(232, 120, 54, 0.16);
     --color-lime-glow: rgba(181, 217, 87, 0.20);
 
@@ -69,7 +73,7 @@
 
     /* Three Signature VOXIRA Colors */
     --color-laser-mint: #00E5C3;     /* AI Activity & Controls */
-    --color-electric-amber: #FF8A3D; /* Singing & Creative Highlights */
+    --color-electric-amber: #FF8A3D; /* Creative highlights (cloned voices) */
     --color-acid-lime: #C5F36A;      /* System Status & Processing */
     --color-danger: #FF5A5F;
 
@@ -78,6 +82,10 @@
     --color-accent-3: #C5F36A;
 
     --color-accent-glow: rgba(0, 229, 195, 0.22);
+    /* Chart series (validated: CVD-safe on #0B2224) */
+    --series-speech: #00B39A;
+    --series-dialogue: #E8722A;
+    --series-singing: #9887ef;
     --color-amber-glow: rgba(255, 138, 61, 0.22);
     --color-lime-glow: rgba(197, 243, 106, 0.22);
 
@@ -562,4 +570,50 @@ input[type="range"].studio-range:hover::-webkit-slider-thumb {
 }
 ::-webkit-scrollbar-thumb:hover {
   background: var(--color-text-muted);
+}
+
+
+/* ── Dashboard: next-gen motion ───────────────────────────── */
+@keyframes vx-orb-bar {
+  0%, 100% { transform: scaleY(0.35); }
+  50% { transform: scaleY(1); }
+}
+.vx-orb-bar {
+  transform-origin: center;
+  animation: vx-orb-bar 1.6s ease-in-out infinite;
+}
+@keyframes vx-aurora {
+  0% { transform: translate(-10%, -10%) rotate(0deg); }
+  50% { transform: translate(10%, 5%) rotate(180deg); }
+  100% { transform: translate(-10%, -10%) rotate(360deg); }
+}
+.vx-aurora {
+  animation: vx-aurora 24s linear infinite;
+}
+.vx-tile {
+  transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.vx-tile:hover {
+  transform: translateY(-2px);
+  border-color: var(--color-accent);
+  box-shadow: 0 10px 30px -12px var(--color-accent-glow);
+}
+.vx-kbd {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-2);
+  color: var(--color-text-muted);
+}
+@media (prefers-reduced-motion: reduce) {
+  .vx-orb-bar, .vx-aurora { animation: none; }
+  .vx-tile:hover { transform: none; }
+}
+
+/* ── Voice picker: lift the card that holds an open picker above its siblings ── */
+:is(.vx-card, .vx-card-2, .vx-glass):has([data-vx-open='true']) {
+  position: relative;
+  z-index: 40;
 }

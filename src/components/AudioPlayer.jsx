@@ -9,8 +9,11 @@ import {
   AudioLines,
 } from 'lucide-react';
 import { formatDuration } from '../lib/textMetrics.js';
+import { fetchCaptions } from '../lib/api.js';
 
 const PLAYBACK_RATES = [0.75, 1, 1.25, 1.5, 2];
+
+const MODEL_LABELS = { 'inworld-tts-2': 'VOXIRA Studio', 'inworld-tts-2-flash': 'VOXIRA Flash' };
 
 /* ── Waveform bar visualizer ─────────────────────────────── */
 function WaveformVisualizer({ waveformBars, progressRatio, isPlaying, onSeek }) {
@@ -54,6 +57,54 @@ function WaveformVisualizer({ waveformBars, progressRatio, isPlaying, onSeek }) 
           />
         );
       })}
+    </div>
+  );
+}
+
+/* ── Live captions (word timings from the voice engine) ─────────── */
+function LiveCaptions({ trackId, currentTime, onSeekTo }) {
+  const [words, setWords] = useState([]);
+  const activeRef = useRef(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setWords([]);
+    fetchCaptions(trackId)
+      .then((res) => !cancelled && setWords(res.words || []))
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [trackId]);
+
+  const activeIndex = words.findIndex((w) => currentTime >= w.start && currentTime < Math.max(w.end, w.start + 0.05));
+
+  useEffect(() => {
+    activeRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, [activeIndex]);
+
+  if (!words.length) return null;
+  return (
+    <div
+      className="mt-3 max-h-28 overflow-y-auto rounded-xl px-3 py-2 text-sm leading-relaxed"
+      style={{ background: 'var(--color-surface-2)', border: '1px solid var(--color-border)' }}
+      aria-label="Live captions"
+    >
+      {words.map((w, i) => (
+        <span
+          key={`${i}-${w.start}`}
+          ref={i === activeIndex ? activeRef : null}
+          onClick={() => onSeekTo(w.start)}
+          className="cursor-pointer rounded px-0.5 transition-colors"
+          style={
+            i === activeIndex
+              ? { background: 'var(--color-accent-glow)', color: 'var(--color-accent)' }
+              : { color: currentTime > w.end ? 'var(--color-text-secondary)' : 'var(--color-text-muted)' }
+          }
+        >
+          {w.text}{' '}
+        </span>
+      ))}
     </div>
   );
 }
@@ -185,7 +236,7 @@ export default function AudioPlayer({ track }) {
             <span aria-hidden="true">·</span>
             <span>{track.language}</span>
             <span aria-hidden="true">·</span>
-            <span>{track.model}</span>
+            <span>{MODEL_LABELS[track.model] || 'VOXIRA'}</span>
             <span aria-hidden="true">·</span>
             <span className="uppercase">{track.audio_format}</span>
           </div>
@@ -207,6 +258,14 @@ export default function AudioPlayer({ track }) {
         isPlaying={isPlaying}
         onSeek={handleSeek}
       />
+
+      {track.has_captions && (
+        <LiveCaptions
+          trackId={track.id}
+          currentTime={currentTime}
+          onSeekTo={(t) => duration > 0 && handleSeek(Math.min(1, t / duration))}
+        />
+      )}
 
       {/* Seek bar */}
       <div className="mt-2 flex items-center gap-3">

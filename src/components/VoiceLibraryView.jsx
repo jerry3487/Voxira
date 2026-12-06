@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   AudioLines,
   CheckCircle2,
@@ -13,15 +13,31 @@ import {
   Sparkles,
   Volume2,
   Zap,
+  Loader2,
 } from 'lucide-react';
+import { previewVoiceUrl } from '../lib/api.js';
+
+const languageNames = (() => {
+  try {
+    return new Intl.DisplayNames(['en'], { type: 'language' });
+  } catch {
+    return null;
+  }
+})();
+
+function languageLabel(code) {
+  if (!code || code === 'auto') return 'Multilingual';
+  try {
+    return languageNames?.of(code) || code;
+  } catch {
+    return code;
+  }
+}
 
 /* ── 3D-Inspired Holographic Voice Card ──────────────────── */
-function Voice3DCard({ voice, isActive, onSelect }) {
-  const engineColors = {
-    kokoro: '#00E5C3', // Laser Mint
-    piper: '#FF8A3D',  // Electric Amber
-  };
-  const color = engineColors[voice.engine] || '#00E5C3';
+function Voice3DCard({ voice, isActive, onSelect, onPreview, previewState }) {
+  // Laser Mint for VOXIRA voices, Electric Amber for the user's own clones.
+  const color = voice.is_custom ? '#FF8A3D' : '#00E5C3';
 
   return (
     <div
@@ -54,7 +70,7 @@ function Voice3DCard({ voice, isActive, onSelect }) {
               {voice.name}
             </div>
             <div className="text-xs font-medium" style={{ color: 'var(--color-text-muted)' }}>
-              {voice.language}
+              {languageLabel(voice.language_code)}
             </div>
           </div>
         </div>
@@ -108,8 +124,25 @@ function Voice3DCard({ voice, isActive, onSelect }) {
             className="rounded-md px-2 py-0.5 text-[10px] font-mono font-bold uppercase"
             style={{ background: `${color}1A`, color }}
           >
-            {voice.engine === 'kokoro' ? 'Kokoro-82M' : voice.engine === 'piper' ? 'Piper TTS' : voice.engine}
+            {voice.is_custom ? 'My Voice' : 'VOXIRA'}
           </span>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onPreview();
+            }}
+            className="flex h-6 w-6 items-center justify-center rounded-full"
+            style={{ background: 'var(--color-surface-2)', border: '1px solid var(--color-border)', color }}
+            aria-label={`Preview ${voice.name}`}
+            title="Play a short preview"
+          >
+            {previewState === 'loading' ? (
+              <Loader2 className="h-3 w-3 animate-spin" />
+            ) : (
+              <Volume2 className="h-3 w-3" />
+            )}
+          </button>
         </div>
 
         <span
@@ -126,27 +159,41 @@ function Voice3DCard({ voice, isActive, onSelect }) {
 
 export default function VoiceLibraryView({ voices, selectedVoiceId, onSelectVoice }) {
   const [search, setSearch] = useState('');
-  const [filterEngine, setFilterEngine] = useState('all');
+  const [filterType, setFilterType] = useState('all');
   const [filterLang, setFilterLang] = useState('all');
+  const [preview, setPreview] = useState({ id: null, state: null, error: null });
+  const audioRef = useRef(null);
 
-  const engines = useMemo(() => [...new Set(voices.map((v) => v.engine))], [voices]);
+  const handlePreview = (voice) => {
+    if (audioRef.current) audioRef.current.pause();
+    const audio = new Audio(previewVoiceUrl(voice.id));
+    audioRef.current = audio;
+    setPreview({ id: voice.id, state: 'loading', error: null });
+    audio.oncanplay = () => setPreview((p) => (p.id === voice.id ? { ...p, state: 'playing' } : p));
+    audio.onended = () => setPreview((p) => (p.id === voice.id ? { id: null, state: null, error: null } : p));
+    audio.onerror = () =>
+      setPreview({ id: null, state: null, error: `Could not load a preview for ${voice.name}.` });
+    audio.play().catch(() => {});
+  };
+
   const languages = useMemo(() => {
-    const map = new Map();
-    for (const v of voices) {
-      if (!map.has(v.language_code)) map.set(v.language_code, v.language);
-    }
-    return Array.from(map.entries()).sort((a, b) => a[1].localeCompare(b[1]));
+    const codes = new Set(voices.map((v) => v.language_code).filter((c) => c && c !== 'auto'));
+    return Array.from(codes)
+      .map((code) => [code, languageLabel(code)])
+      .sort((a, b) => a[1].localeCompare(b[1]));
   }, [voices]);
 
   const filtered = useMemo(() => {
     const q = search.toLowerCase();
     return voices.filter((v) => {
-      if (filterEngine !== 'all' && v.engine !== filterEngine) return false;
+      if (filterType === 'inworld' && v.is_custom) return false;
+      if (filterType === 'custom' && !v.is_custom) return false;
       if (filterLang !== 'all' && v.language_code !== filterLang) return false;
-      if (q && !v.name.toLowerCase().includes(q) && !v.language.toLowerCase().includes(q)) return false;
+      const haystack = `${v.name} ${languageLabel(v.language_code)} ${v.style || ''}`.toLowerCase();
+      if (q && !haystack.includes(q)) return false;
       return true;
     });
-  }, [voices, search, filterEngine, filterLang]);
+  }, [voices, search, filterType, filterLang]);
 
   return (
     <div className="space-y-6">
@@ -180,17 +227,14 @@ export default function VoiceLibraryView({ voices, selectedVoiceId, onSelectVoic
           </div>
 
           <select
-            value={filterEngine}
-            onChange={(e) => setFilterEngine(e.target.value)}
+            value={filterType}
+            onChange={(e) => setFilterType(e.target.value)}
             className="vx-select text-xs font-semibold"
             style={{ height: '38px', borderRadius: '12px' }}
           >
-            <option value="all">All Engines</option>
-            {engines.map((eng) => (
-              <option key={eng} value={eng}>
-                {eng === 'kokoro' ? 'Kokoro-82M' : eng === 'piper' ? 'Piper TTS' : eng}
-              </option>
-            ))}
+            <option value="all">All Voices</option>
+            <option value="inworld">VOXIRA Voices</option>
+            <option value="custom">My Cloned Voices</option>
           </select>
 
           <select
@@ -207,6 +251,12 @@ export default function VoiceLibraryView({ voices, selectedVoiceId, onSelectVoic
         </div>
       </div>
 
+      {preview.error && (
+        <div role="alert" className="rounded-xl px-4 py-2 text-xs" style={{ color: 'var(--color-danger)', border: '1px solid rgba(239,68,68,0.3)' }}>
+          {preview.error}
+        </div>
+      )}
+
       {/* ── 3D VOICE COLLECTION GRID ───────────────────────── */}
       {filtered.length === 0 ? (
         <div className="vx-card p-12 text-center space-y-3">
@@ -215,7 +265,9 @@ export default function VoiceLibraryView({ voices, selectedVoiceId, onSelectVoic
             No matching voices found
           </div>
           <p className="text-xs" style={{ color: 'var(--color-text-muted)' }}>
-            Try resetting your search query or engine filters.
+            {voices.length === 0
+              ? 'No voices loaded. The VOXIRA AI engine is not configured yet.'
+              : 'Try resetting your search query or filters.'}
           </p>
         </div>
       ) : (
@@ -226,6 +278,8 @@ export default function VoiceLibraryView({ voices, selectedVoiceId, onSelectVoic
               voice={voice}
               isActive={voice.id === selectedVoiceId}
               onSelect={() => onSelectVoice(voice)}
+              onPreview={() => handlePreview(voice)}
+              previewState={preview.id === voice.id ? preview.state : null}
             />
           ))}
         </div>

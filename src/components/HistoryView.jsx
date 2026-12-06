@@ -16,6 +16,9 @@ import {
   Zap,
 } from 'lucide-react';
 import { formatDuration } from '../lib/textMetrics.js';
+import { captionsDownloadUrl } from '../lib/api.js';
+
+const KIND_LABELS = { dialogue: 'Dialogue', singing: 'Singing' };
 
 /* ── Media-Wall Audio Card ───────────────────────────────── */
 function MediaWallCard({ item, isActive, onPlay, onRename, onDelete }) {
@@ -77,7 +80,12 @@ function MediaWallCard({ item, isActive, onPlay, onRename, onDelete }) {
               </div>
             )}
             <div className="flex items-center gap-2 text-[10px] mt-0.5" style={{ color: 'var(--color-text-muted)' }}>
-              <span>{item.voice_name}</span>
+              {KIND_LABELS[item.kind] && (
+                <span className="vx-badge vx-badge-amber" style={{ padding: '0 0.4rem', fontSize: '10px' }}>
+                  {KIND_LABELS[item.kind]}
+                </span>
+              )}
+              <span className="truncate">{item.voice_name}</span>
               <span>•</span>
               <span>{item.language}</span>
               <span>•</span>
@@ -142,6 +150,16 @@ function MediaWallCard({ item, isActive, onPlay, onRename, onDelete }) {
               className="vx-btn-ghost p-1 text-[#00E5C3]"
             >
               <Download className="h-3.5 w-3.5" />
+            </a>
+          )}
+          {item.has_captions && (
+            <a
+              href={captionsDownloadUrl(item.id, 'srt')}
+              aria-label="Download subtitles (SRT)"
+              title="Download subtitles (SRT)"
+              className="vx-btn-ghost px-1.5 py-1 font-mono text-[10px] text-[#00E5C3]"
+            >
+              SRT
             </a>
           )}
           <button

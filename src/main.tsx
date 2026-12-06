@@ -36,8 +36,8 @@ if (!PUBLISHABLE_KEY) {
         </h1>
         <p style={{ margin: '0 0 12px', fontSize: '14px', lineHeight: 1.6, color: '#B0CECA' }}>
           Missing <code style={{ color: '#C5F36A' }}>VITE_CLERK_PUBLISHABLE_KEY</code>.
-          Add your Clerk Publishable Key in your Render Environment Variables (or local{' '}
-          <code>.env</code>) and reload.
+          Add your Clerk Publishable Key in your Vercel project's Environment Variables (or
+          local <code>.env</code>), then redeploy.
         </p>
       </div>
     </div>
