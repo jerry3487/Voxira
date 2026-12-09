@@ -14,6 +14,7 @@ process.env.INWORLD_API_KEY = 'a2V5OnNlY3JldA==';
 process.env.CLERK_SECRET_KEY = 'sk_test_dummy';
 process.env.VOXIRA_DATA_DIR = mkdtempSync(path.join(tmpdir(), 'voxira-test-'));
 delete process.env.BLOB_READ_WRITE_TOKEN;
+delete process.env.BLOB_STORE_ID;
 delete process.env.VERCEL;
 
 const { default: app } = await import('../app.js');

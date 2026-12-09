@@ -81,6 +81,10 @@ export const config = {
   get blobToken() {
     return env('BLOB_READ_WRITE_TOKEN');
   },
+  /** Set by Vercel when a Blob store is connected with OIDC (keyless) auth. */
+  get blobStoreId() {
+    return env('BLOB_STORE_ID');
+  },
   get blobAccess(): 'private' | 'public' {
     return env('BLOB_ACCESS', 'private') === 'public' ? 'public' : 'private';
   },
